@@ -74,6 +74,15 @@ export function PhotoSettings({ settings, onChange, onClose }: { settings: Setti
       <Field label="Background-removal model (Hugging Face id; check its licence)">
         <input className={inputCls} value={settings.bgModel} onChange={(e) => set("bgModel", e.target.value.trim())} />
       </Field>
+      <Field label="Model download address (advanced, optional)">
+        <input
+          className={inputCls}
+          data-testid="bg-host"
+          placeholder="https://… (leave empty to use the app's built-in address)"
+          value={settings.bgHost ?? ""}
+          onChange={(e) => set("bgHost", e.target.value.trim())}
+        />
+      </Field>
       <div className="space-y-2 card p-3" data-testid="originals">
         <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
           <input id="keep-originals" type="checkbox" checked={settings.keepOriginals} onChange={(e) => set("keepOriginals", e.target.checked)} />

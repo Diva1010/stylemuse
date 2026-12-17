@@ -8,6 +8,8 @@
 // Each is tried on WebGPU (if available) and then on WASM. Every failure is recorded so the app can show the real reason.
 // Any overall failure makes the caller keep the original photo, so adding items is never blocked.
 
+import { effectiveBgHost, hostEnv } from "./bgmodel";
+
 export type BgStatus = (msg: string) => void;
 
 export interface BgStrategy {
@@ -35,11 +37,16 @@ export class BgRemovalError extends Error {
 export const strategyName = (s: BgStrategy) => `${s.kind}/${s.device}/${s.dtype}`;
 
 /** Order in which to try loading strategies for a model id. Pure, so it can be unit tested. */
-export function listStrategies(modelId: string, hasWebGPU: boolean): BgStrategy[] {
+export function listStrategies(modelId: string, hasWebGPU: boolean, hosted = false): BgStrategy[] {
   const rmbg = /rmbg/i.test(modelId);
   const out: BgStrategy[] = [];
   const add = (kind: BgStrategy["kind"], device: BgStrategy["device"], dtype: BgStrategy["dtype"]) => out.push({ kind, device, dtype });
-  if (rmbg) {
+  if (rmbg && hosted) {
+    // The self-hosted copy only holds the small 8-bit file (about 44 MB), so only that is tried.
+    add("model", "wasm", "q8");
+    if (hasWebGPU) add("model", "webgpu", "q8");
+    add("pipeline", "wasm", "q8");
+  } else if (rmbg) {
     if (hasWebGPU) add("model", "webgpu", "fp32");
     add("model", "wasm", "fp32");
     add("pipeline", "wasm", "fp32");
@@ -87,7 +94,23 @@ export function resetBackgroundRemoval() {
 
 type Progress = (e: { status?: string; progress?: number }) => void;
 
+/** Point Transformers.js at the self-hosted model address when one is set (otherwise it keeps Hugging Face). */
+async function applyHost() {
+  const t = await import("@huggingface/transformers");
+  const cfg = hostEnv(effectiveBgHost());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const env: any = t.env;
+  if (cfg) {
+    env.remoteHost = cfg.remoteHost;
+    env.remotePathTemplate = cfg.remotePathTemplate;
+  } else {
+    env.remoteHost = "https://huggingface.co/";
+    env.remotePathTemplate = "{model}/resolve/{revision}/";
+  }
+}
+
 async function loadPipelineEngine(modelId: string, s: BgStrategy, progress: Progress): Promise<Engine> {
+  await applyHost();
   const { pipeline } = await import("@huggingface/transformers");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const seg: any = await (pipeline as any)("background-removal", modelId, {
@@ -124,6 +147,7 @@ const RMBG_PREPROCESS = {
 };
 
 async function loadModelEngine(modelId: string, s: BgStrategy, progress: Progress): Promise<Engine> {
+  await applyHost();
   const { AutoModel, AutoProcessor, RawImage } = await import("@huggingface/transformers");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const T: any = { AutoModel, AutoProcessor, RawImage };
@@ -178,7 +202,8 @@ async function detectWebGPU(): Promise<boolean> {
  */
 export async function removeBackground(source: HTMLCanvasElement, modelId: string, onStatus?: BgStatus): Promise<HTMLCanvasElement> {
   const hasWebGPU = await detectWebGPU();
-  const strategies = listStrategies(modelId, hasWebGPU);
+  const hosted = effectiveBgHost() !== "";
+  const strategies = listStrategies(modelId, hasWebGPU, hosted);
   const attempts: BgAttempt[] = [];
   const progress: Progress = (e) => {
     if (e.status === "progress" && typeof e.progress === "number") onStatus?.(`Downloading model… ${Math.round(e.progress)}%`);
@@ -186,7 +211,7 @@ export async function removeBackground(source: HTMLCanvasElement, modelId: strin
 
   for (const s of strategies) {
     const name = strategyName(s);
-    const key = `${modelId}::${name}`;
+    const key = `${modelId}::${hosted ? "hosted" : "hf"}::${name}`;
     const deadReason = dead.get(key);
     if (deadReason !== undefined) {
       attempts.push({ strategy: name, ok: false, ms: 0, error: deadReason });

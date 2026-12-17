@@ -165,6 +165,8 @@ export interface Settings {
   /** Optional address of your own relay for the shopping search, if the browser blocks direct calls. Blank = Serper directly. */
   shopUrl?: string;
   bgModel: string;
+  /** Optional https address of a self-hosted copy of the background-removal model; empty = the built-in default. */
+  bgHost?: string;
   requestIntervalMs: number;
   googleClientId: string; // OAuth client ID for the optional Google Calendar connection (not a secret)
   keepOriginals: boolean; // keep the uncut photo next to the cutout

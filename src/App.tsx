@@ -1,5 +1,6 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { setBgHostOverride } from "./lib/bgmodel";
 import { forgetScroll, restoreScroll, saveScroll } from "./lib/scrollmem";
 import { loadSettings, saveSettings } from "./db";
 import type { Settings } from "./types";
@@ -64,6 +65,7 @@ export default function App() {
   const [savedFrom, setSavedFrom] = useState<Tab>("stylist"); // where the back arrow on Saved Looks returns to
 
   useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => setBgHostOverride(settings.bgHost), [settings.bgHost]);
 
   // Arriving on a page: where we left it if we are going back, else the top.
   const first = useRef(true);
