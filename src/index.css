@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@import "@fontsource/playfair-display/latin-500.css";
+@import "@fontsource/playfair-display/latin-600.css";
+@import "@fontsource/dancing-script/latin-500.css";
+
+@theme {
+  --font-display: "Playfair Display", "Iowan Old Style", Georgia, serif;
+  --font-script: "Dancing Script", "Snell Roundhand", cursive;
+
+  /* brand */
+  --color-brand: #6a4a8c;
+  --color-brand-dark: #553a75;
+  --color-brand-soft: #efe6f7;
+  --color-lavender: #b9a2d8;
+  --color-blush: #fbe8ee;
+  --color-rose: #e8a9bd;
+  --color-gold: #d9a441;
+
+  /* neutrals: warm, plum-tinted greys so every existing "stone" class picks up the new look */
+  --color-stone-50: #fdf8fa;
+  --color-stone-100: #f9eff3;
+  --color-stone-200: #f0e1e8;
+  --color-stone-300: #e0cbd6;
+  --color-stone-400: #b8a1b0;
+  --color-stone-500: #8a7585;
+  --color-stone-600: #6b5868;
+  --color-stone-700: #4f3f4f;
+  --color-stone-800: #3a2c3c;
+  --color-stone-900: #2a1f2e;
+  --color-stone-950: #1c1420;
+}
+
+html,
+body {
+  min-height: 100%;
+  background: #fbeef2;
+  color: #2a1f2e;
+}
+
+body {
+  background-image: radial-gradient(1200px 500px at 50% -120px, #fff6f9 0%, rgba(255, 246, 249, 0) 70%), linear-gradient(180deg, #fbeaf0 0%, #f7e3ec 100%);
+  background-attachment: fixed;
+}
+
+.checker {
+  /* Item pictures sit directly on the page or card: no tinted box behind them. */
+  background: transparent;
+}
+
+/* soft card surface used across the app */
+.card {
+  background: #fff;
+  border: 1px solid rgba(224, 203, 214, 0.55);
+  border-radius: 1.25rem;
+  box-shadow: 0 6px 18px -10px rgba(106, 74, 140, 0.25);
+}
+
+/* leave room for the bottom bar on phones (and the notch) */
+@media (max-width: 767px) {
+  .safe-bottom {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
