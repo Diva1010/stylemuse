@@ -16,7 +16,7 @@ export interface LookCategory {
 export const LOOK_CATEGORIES: LookCategory[] = [
   { id: "work", label: "Work Days", noun: "work day", occasion: "Work", request: "A polished, comfortable outfit for a day at work", keywords: ["work", "office", "business", "meeting"] },
   { id: "evening", label: "Evenings", noun: "dinner & evening", occasion: "Dinner", request: "A dinner or evening-out outfit", keywords: ["dinner", "evening", "cocktail", "night out", "party"] },
-  { id: "weekend", label: "Casual Weekends", noun: "casual weekend", occasion: "Everyday", request: "An easy, put-together casual weekend look", keywords: ["weekend", "casual", "everyday", "brunch", "errand"] },
+  { id: "weekend", label: "Casual Outfit", noun: "casual", occasion: "Everyday", request: "An easy, put-together casual weekend look", keywords: ["weekend", "casual", "everyday", "brunch", "errand"] },
   { id: "date", label: "Date Night", noun: "date night", occasion: "Date", request: "A date night outfit", keywords: ["date"] },
 ];
 

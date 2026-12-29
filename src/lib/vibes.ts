@@ -1,6 +1,6 @@
 import { OCCASIONS, type Settings } from "../types";
 import { normaliseProfile } from "./profile";
-import { categoryFor, inspirationList, occasionCardList } from "./occasions";
+import { categoryFor } from "./occasions";
 
 export interface Vibe {
   /** Card id: an occasion card's id, or "aes:<Name>" for a style. */
@@ -9,17 +9,14 @@ export interface Vibe {
   kind: "occasion" | "style";
 }
 
-/** Occasions and styles as one list of choices; a style with the same name as an occasion appears once. */
-export function vibeList(s: Settings): Vibe[] {
-  const out: Vibe[] = occasionCardList(s).map((c) => ({ id: c.id, label: c.label, kind: "occasion" as const }));
-  const seen = new Set(out.map((v) => v.label.toLowerCase()));
-  for (const a of inspirationList(s)) {
-    if (seen.has(a.toLowerCase())) continue;
-    seen.add(a.toLowerCase());
-    out.push({ id: `aes:${a}`, label: a, kind: "style" });
-  }
-  return out;
-}
+/** The four vibes on Home: the ones that suit both men and women most often. Fixed on purpose, so the dashboard stays simple. */
+const VIBES: Vibe[] = [
+  { id: "work", label: "Work Days", kind: "occasion" },
+  { id: "weekend", label: "Casual Outfit", kind: "occasion" },
+  { id: "date", label: "Date Night", kind: "occasion" },
+  { id: "aes:Quiet Luxury", label: "Quiet Luxury", kind: "style" },
+];
+export const vibeList = (_s?: Settings): Vibe[] => VIBES;
 
 export interface VibePrefill {
   request: string;

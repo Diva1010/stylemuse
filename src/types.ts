@@ -179,6 +179,8 @@ export interface Settings {
   rotationDefaultOff?: boolean; // set once the one-time move to "off by default" has been applied
   rotationDays: number; // don't repeat tops/bottoms/dresses worn within this many days
   occasionCards?: HomeCard[]; // Home occasion collections, in order (unset = the four defaults)
+  /** Site theme id (see src/themes). Unset = winter. */
+  theme?: string;
   inspirationCards?: string[]; // Home "Style inspiration" aesthetics, in order (unset = default list)
 }
 

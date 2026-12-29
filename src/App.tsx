@@ -17,6 +17,7 @@ import { StudioView } from "./components/StudioView";
 import { RotationView } from "./components/RotationView";
 import { TrendDetail } from "./components/TrendDetail";
 import { WardrobeView } from "./components/WardrobeView";
+import { ThemeLayer } from "./themes/ThemeLayer";
 import { BackIcon, CalendarIcon, HangerIcon, HomeIcon, SparkleIcon, UserIcon } from "./components/icons";
 
 type Tab = "style" | "category" | "home" | "wardrobe" | "stylist" | "saved" | "studio" | "rotation" | "plan" | "gaps" | "settings" | "trend";
@@ -79,7 +80,8 @@ export default function App() {
 
   const sub = tab === "category" ? categoryFor(catId ?? "", settings)?.label : SUB[tab];
   return (
-    <div className="safe-bottom mx-auto max-w-6xl px-4 pt-5 md:pb-16">
+    <div className="safe-bottom app-shell relative z-[1] mx-auto max-w-6xl px-4 pt-5 md:pb-16">
+      <ThemeLayer settings={settings} />
       <h1 className="sr-only md:hidden">StyleMuse</h1>
       <header className="mb-6 hidden flex-wrap items-end justify-between gap-3 border-b border-stone-200 pb-3 md:flex">
         <div>

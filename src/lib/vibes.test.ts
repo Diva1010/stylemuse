@@ -5,12 +5,8 @@ import { vibeList, vibePrefill } from "./vibes";
 const s = { ...DEFAULT_SETTINGS };
 
 describe("select your vibe", () => {
-  it("lists occasions and styles together, each name once", () => {
-    const v = vibeList(s);
-    const labels = v.map((x) => x.label.toLowerCase());
-    expect(new Set(labels).size).toBe(labels.length);
-    expect(v.some((x) => x.kind === "occasion")).toBe(true);
-    expect(v.some((x) => x.kind === "style" && x.label === "Chic")).toBe(true);
+  it("shows four fixed vibes that suit both men and women", () => {
+    expect(vibeList(s).map((x) => x.label)).toEqual(["Work Days", "Casual Outfit", "Date Night", "Quiet Luxury"]);
   });
   it("an occasion fills the occasion and the request", () => {
     const p = vibePrefill(["date"], s);

@@ -11,15 +11,12 @@ import { daysBetween, localDate } from "../lib/wear";
 import type { Outfit, Settings, WardrobeItem } from "../types";
 import { LookBoard } from "./LookBoard";
 import { Thumb } from "./ui";
-import { DEFAULT_INSPIRATION, OCCASION_SUGGESTIONS, cleanCards, defaultOccasionCards, inspirationList, occasionCardList } from "../lib/occasions";
-import { artFor, loadArt, saveArt, type ArtMap } from "../lib/cardart";
-import { STYLE_PRESETS, type HomeCard } from "../types";
-import { CardEditor } from "./CardEditor";
 import { LocationSheet } from "./LocationSheet";
 import { BookmarkIcon, CalendarIcon, ChartIcon, ChevronRight, HeartIcon, SparkleIcon, SuitcaseIcon } from "./icons";
-import { CompleteLook } from "./CompleteLook";
+import { VibeScene } from "./VibeScenes";
 import { vibeList, vibePrefill } from "../lib/vibes";
-import { usePhoto } from "./PhotoTile";
+import { themeOf } from "../themes";
+import { lookFor, startWearDrag, type Look } from "../themes/wear";
 
 export interface Prefill {
   request: string;
@@ -36,7 +33,6 @@ const ShuffleIcon = ({ className = "" }: { className?: string }) => (
   </svg>
 );
 
-const MOOD_TINT = ["from-[#f6e0e8] to-[#e9cfe0]", "from-[#efe3d5] to-[#e2cfc0]", "from-[#f4dfe0] to-[#e8c3cc]", "from-[#e8e1f6] to-[#d6cdee]", "from-[#f7dbe5] to-[#ecc3d6]", "from-[#dcebf3] to-[#cbdcec]"];
 
 /** A look as a small flat-lay collage of the user's own pieces. */
 function LookCard({ o, items, onOpen, onHeart }: { o: Outfit; items: Map<string, WardrobeItem>; onOpen: () => void; onHeart: () => void }) {
@@ -54,10 +50,26 @@ function LookCard({ o, items, onOpen, onHeart }: { o: Outfit; items: Map<string,
   );
 }
 
-/** A vibe card: the user's own picture if they set one, else a Pexels photo of the vibe when there is a key, else the sticker. */
-function VibeTile({ id, label, art, pexelsKey, tint, selected, onClick }: { id: string; label: string; art: { emoji: string; image?: string }; pexelsKey?: string; tint: string; selected: boolean; onClick: () => void }) {
-  const photo = usePhoto(art.image ? undefined : pexelsKey, `${label} outfit`);
-  return <Tile id={id} label={label} art={photo ? { ...art, image: photo.thumb } : art} tint={tint} selected={selected} onClick={onClick} className="h-[7.5rem] w-[5rem] shrink-0 snap-start" small />;
+/** A vibe card: a small illustrated scene that plays on a loop (see VibeScenes). */
+function VibeTile({ id, label, selected, look, onClick }: { id: string; label: string; selected: boolean; look: Look | null; onClick: () => void }) {
+  return (
+    <button
+      data-focus={id}
+      data-label={label}
+      onClick={onClick}
+      onPointerDown={look ? (e) => startWearDrag(e, look) : undefined}
+      aria-pressed={selected}
+      className={`vs-tile ${look ? "cursor-grab select-none [-webkit-touch-callout:none]" : ""} relative h-36 w-full overflow-hidden rounded-2xl bg-gradient-to-b from-[#fffaf8] to-[#fbeef0] shadow-sm ring-1 ring-stone-200/70 transition hover:-translate-y-0.5 sm:h-40 ${selected ? "!ring-2 !ring-brand" : ""}`}
+    >
+      <VibeScene id={id} />
+      {selected && (
+        <span aria-hidden className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] text-white">
+          ✓
+        </span>
+      )}
+      <span className="absolute inset-x-1.5 bottom-1.5 truncate rounded-full bg-white/90 px-2 py-0.5 text-center font-display text-[0.8rem] leading-tight text-stone-900 shadow-sm sm:text-sm">{label}</span>
+    </button>
+  );
 }
 
 /** A Home card: a sticker above the name, or the user's photo behind it. */
@@ -179,15 +191,8 @@ export function HomeView({
   const wears = useLiveQuery(() => db.wears.toArray(), []);
   const outfits = useLiveQuery(() => db.outfits.toArray(), []);
   const [weather, setWeather] = useState("");
-  const [managing, setManaging] = useState<"occasions" | "inspiration" | null>(null);
   const [locating, setLocating] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
-  const [editMenu, setEditMenu] = useState(false);
-  const [art, setArtState] = useState<ArtMap>(loadArt);
-  const setArt = (a: ArtMap) => {
-    setArtState(a);
-    return saveArt(a);
-  };
   const city = settings.city.trim();
   const cityKey = `${city}|${settings.cityPlace?.lat ?? ""}`;
 
@@ -241,60 +246,20 @@ export function HomeView({
     );
 
   return (
-    <section className="space-y-6">
-      <Hero onOpen={onOpen} empty={false} greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} />
-
-      <div className="grid grid-cols-2 gap-3" data-testid="quick-access">
-        <button type="button" data-testid="home-saved" aria-label="Open saved looks" onClick={onOpenSaved} className="card flex min-h-[5.25rem] items-center gap-3 bg-gradient-to-br from-white to-brand-soft/70 p-3.5 text-left transition hover:-translate-y-0.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
-            <BookmarkIcon className="h-6 w-6" />
-          </span>
-          <span className="min-w-0">
-            <span className="block font-display text-lg leading-tight">Saved Looks</span>
-            <span className="block text-xs text-stone-500" data-testid="saved-count">{savedCount > 0 ? `${savedCount} ${savedCount === 1 ? "look" : "looks"}` : "None yet"}</span>
-          </span>
-        </button>
-        <button type="button" data-testid="home-rotation-card" aria-label="Open rotation builder" onClick={() => onOpenRotation?.()} className="card flex min-h-[5.25rem] items-center gap-3 bg-gradient-to-br from-white to-lavender/40 p-3.5 text-left transition hover:-translate-y-0.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
-            <ShuffleIcon className="h-6 w-6" />
-          </span>
-          <span className="min-w-0">
-            <span className="block font-display text-lg leading-tight">Rotation Builder</span>
-            <span className="block text-xs text-stone-500">Mix your wardrobe</span>
-          </span>
-        </button>
+    <section className="flex flex-col gap-6 lg:mx-auto lg:max-w-4xl">
+      <div className="order-1 lg:order-none">
+        <Hero onOpen={onOpen} empty={false} greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} />
       </div>
-
-      <div className="card p-4" data-testid="quick-styles">
-        <div className="mb-2 flex items-center justify-between">
+      <div className="card order-3 p-4 lg:order-none" data-testid="quick-styles">
+        <div className="mb-3">
           <h3 className="font-display text-2xl">Select your vibe</h3>
-          <button aria-label="Edit vibe cards" aria-expanded={editMenu} onClick={() => setEditMenu((v) => !v)} className="text-sm text-stone-600">
-            Edit
-          </button>
+          {themeOf(settings) === "winter" && <p className="text-xs text-stone-500">Drag a card onto the person under the lamp to dress them.</p>}
         </div>
-        {editMenu && (
-          <div className="mb-2 flex gap-2" data-testid="vibe-edit-menu">
-            <button aria-label="Manage occasion cards" onClick={() => { setEditMenu(false); setManaging("occasions"); }} className="rounded-full border border-lavender px-3 py-1 text-xs text-brand-dark">
-              Occasion cards
-            </button>
-            <button aria-label="Manage inspiration cards" onClick={() => { setEditMenu(false); setManaging("inspiration"); }} className="rounded-full border border-lavender px-3 py-1 text-xs text-brand-dark">
-              Style cards
-            </button>
-          </div>
-        )}
-        <div className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-2" data-testid="vibe-row">
-          {vibeList(settings).map((v, i) => (
-            <VibeTile key={v.id} id={v.id} label={v.label} art={artFor(art, v.id)} pexelsKey={settings.pexelsKey} tint={MOOD_TINT[i % 6]} selected={picked.includes(v.id)} onClick={() => setPicked((p) => (p.includes(v.id) ? p.filter((x) => x !== v.id) : [...p, v.id]))} />
+        <div className="grid grid-cols-2 gap-3 pb-2 md:grid-cols-4" data-testid="vibe-row">
+          {vibeList(settings).map((v) => (
+            <VibeTile key={v.id} id={v.id} label={v.label} selected={picked.includes(v.id)} look={themeOf(settings) === "winter" ? lookFor(v.id, normaliseProfile(settings.profile).lens ?? "all") : null} onClick={() => setPicked((p) => (p.includes(v.id) ? p.filter((x) => x !== v.id) : [...p, v.id]))} />
           ))}
         </div>
-        {settings.pexelsKey?.trim() && (
-          <p className="text-[10px] text-stone-400" data-testid="photo-credit">
-            Vibe photos from{" "}
-            <a className="underline" href="https://www.pexels.com" target="_blank" rel="noreferrer">
-              Pexels
-            </a>
-          </p>
-        )}
         {picked.length > 0 && (
           <div className="mt-1 space-y-2" data-testid="vibe-bar">
             <p className="text-sm text-stone-700" data-testid="vibe-picked">
@@ -317,101 +282,23 @@ export function HomeView({
         )}
       </div>
 
-      {managing === "inspiration" && (
-        <CardEditor
-          title="Style inspiration cards"
-          blurb="Each card opens your saved looks in that aesthetic, or offers to create one. Tap a sticker to change it or add a photo."
-          cards={inspirationList(settings).map((l) => ({ id: `aes:${l}`, label: l }))}
-          onChange={(xs) => onSettings({ ...settings, inspirationCards: cleanCards(xs.map((x) => x.label)) })}
-          makeId={(l) => `aes:${l}`}
-          renameKeepsId={false}
-          suggestions={[...new Set([...STYLE_PRESETS, ...DEFAULT_INSPIRATION])]}
-          art={art}
-          onArt={setArt}
-          onReset={() => {
-            onSettings({ ...settings, inspirationCards: [...DEFAULT_INSPIRATION] });
-            setArt(Object.fromEntries(Object.entries(art).filter(([k]) => !k.startsWith("aes:"))));
-          }}
-          onClose={() => setManaging(null)}
-          testId="inspiration-editor"
-          rowTestId="insp-row"
-        />
-      )}
-      {managing === "occasions" && (
-        <CardEditor
-          title="Occasion cards"
-          blurb="Each card collects your saved looks for that occasion, or offers to create one. Add your own, rename, reorder, and give each a sticker or photo."
-          cards={occasionCardList(settings)}
-          onChange={(xs) => {
-            const old = new Map(occasionCardList(settings).map((c) => [c.id, c]));
-            onSettings({ ...settings, occasionCards: xs.map((x): HomeCard => ({ id: x.id, label: x.label, ...(old.get(x.id)?.base ? { base: old.get(x.id)!.base } : {}) })) });
-          }}
-          makeId={() => `occ:${Math.random().toString(36).slice(2, 9)}`}
-          renameKeepsId
-          suggestions={OCCASION_SUGGESTIONS}
-          art={art}
-          onArt={setArt}
-          onReset={() => {
-            onSettings({ ...settings, occasionCards: defaultOccasionCards() });
-            setArt(Object.fromEntries(Object.entries(art).filter(([k]) => k.startsWith("aes:"))));
-          }}
-          onClose={() => setManaging(null)}
-          testId="occasion-editor"
-          rowTestId="occ-row"
-        />
-      )}
-
-      <TrendsCard settings={settings} weather={weather} onOpenTrend={onOpenTrend} onProfile={() => onOpen("style")} />
-
-      <CompleteLook items={items} weather={weather} settings={settings} onAsk={onQuickStyle} />
-
-      <div className="grid grid-cols-2 gap-3" data-testid="dashboard-tiles">
-        <button type="button" aria-label="Open week planner" onClick={() => onOpen("plan")} className="card flex min-h-[7.5rem] flex-col justify-between bg-gradient-to-br from-lavender/40 to-white p-4 text-left transition hover:-translate-y-0.5">
-          <CalendarIcon className="h-7 w-7 text-brand" />
-          <span>
-            <span className="block font-display text-lg leading-tight">Plan your week</span>
-            <span className="block text-xs text-stone-500">{planned > 0 ? `${planned} of the next 7 days planned` : "Outfits for upcoming events"}</span>
-          </span>
-        </button>
-        <button type="button" aria-label="Open wardrobe habits and gaps" onClick={() => onOpen("gaps")} className="card flex min-h-[7.5rem] flex-col justify-between bg-gradient-to-br from-blush/60 to-white p-4 text-left transition hover:-translate-y-0.5">
-          <ChartIcon className="h-7 w-7 text-brand" />
-          <span>
-            <span className="block font-display text-lg leading-tight">Your insights</span>
-            <span className="block text-xs text-stone-500">Habits, numbers and gaps</span>
-          </span>
-        </button>
+      <div className="order-4 lg:order-none">
+        <TrendsCard settings={settings} weather={weather} onOpenTrend={onOpenTrend} onProfile={() => onOpen("style")} />
       </div>
 
+
       {nextTrip && (
-        <Banner
+        <div className="order-7 lg:order-none"><Banner
           icon={<SuitcaseIcon className="h-6 w-6" />}
           title={nextTrip.d === 0 ? `${nextTrip.tr.name} starts today` : `${nextTrip.tr.name} is in ${nextTrip.d} day${nextTrip.d === 1 ? "" : "s"}`}
           sub="Plan your outfits and packing"
           label="Trip coming up"
           onClick={() => onOpen("plan")}
-        />
+        /></div>
       )}
 
-      <div data-testid="home-recent">
-        <div className="mb-2 flex items-baseline justify-between">
-          <h3 className="font-display text-2xl">Your recent looks</h3>
-          <button onClick={onOpenSaved} className="text-sm text-stone-600">
-            See all ›
-          </button>
-        </div>
-        {sum.recent.length === 0 ? (
-          <p className="text-sm text-stone-500">Nothing yet. Ask the stylist for a look.</p>
-        ) : (
-          <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2">
-            {sum.recent.map((o) => (
-              <LookCard key={o.id} o={o} items={byId} onOpen={() => onOpenLook(o.id)} onHeart={() => db.outfits.update(o.id, { saved: !o.saved })} />
-            ))}
-          </div>
-        )}
-      </div>
-
       {sum.idle.length > 0 && (
-        <div data-testid="home-idle" className="space-y-2.5">
+        <div data-testid="home-idle" className="order-9 space-y-2.5 lg:order-none">
           <div className="flex items-end justify-between gap-2">
             <h3 className="font-display text-2xl">Give these pieces a second life</h3>
             {onOpenRotation && (
@@ -435,7 +322,6 @@ export function HomeView({
         </div>
       )}
 
-      <Banner icon={<SparkleIcon className="h-6 w-6" />} title="My Style Profile" sub={profile.aesthetics.length ? profile.aesthetics.slice(0, 3).join(" · ") : "Tell your stylist about your taste"} label="Open my style profile" onClick={() => onOpen("style")} />
       {locating && <LocationSheet settings={settings} onChange={onSettings} onClose={() => setLocating(false)} />}
     </section>
   );

@@ -1,3 +1,4 @@
+import { THEMES, themeOf } from "../themes";
 import { useRef, useState } from "react";
 import { db } from "../db";
 import { DEFAULT_SETTINGS, type Settings } from "../types";
@@ -59,6 +60,21 @@ export function SettingsView({ settings, onChange, onOpen }: { settings: Setting
         <Row title="My Style Profile" sub="Aesthetics, colours, comfort and budget" label="My Style Profile" onClick={() => onOpen?.("style")} />
         <Row title="Wardrobe photo settings" sub="Original photos, background removal and refresh" label="Open photo settings" onClick={() => onOpen?.("photos")} />
         <Row title="Manage tags" sub="Rename, merge or delete styles, seasons, occasions, brands and your own tags" label="Manage tags" onClick={() => setTagsOpen(true)} />
+      </div>
+
+      <div className="space-y-2 card p-4" data-testid="theme-picker">
+        <div>
+          <p className="font-display text-xl">Theme</p>
+          <p className="text-xs text-stone-500">Decorates the whole site. More themes are coming.</p>
+        </div>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Theme">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={themeOf(settings) === t.id} onClick={() => set("theme", t.id)} className={`rounded-2xl px-4 py-2 text-left text-sm ring-1 transition ${themeOf(settings) === t.id ? "bg-brand text-white ring-brand" : "bg-white text-stone-700 ring-stone-200 hover:bg-stone-50"}`}>
+              <span className="block font-medium">{t.label}</span>
+              <span className={`block text-xs ${themeOf(settings) === t.id ? "text-white/80" : "text-stone-500"}`}>{t.hint}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="space-y-3 card p-4" data-testid="ai-config">

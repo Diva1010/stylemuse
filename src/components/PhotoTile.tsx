@@ -3,6 +3,7 @@ import { GARMENT_EMOJI, type CuratedTrend, type Garment } from "../data/trends";
 import { cachedPhoto, photoFor, type Photo } from "../lib/pexels";
 import { audienceWord, cachedProduct, pieceQuery, productFor, type Product } from "../lib/products";
 import { normaliseProfile } from "../lib/profile";
+import { cachedTrendImage, trendImageFor, type TrendImage } from "../lib/trendimage";
 import type { Settings } from "../types";
 
 /** The photo for a search, or undefined while it loads / when there is no key / when it could not be fetched. */
@@ -103,6 +104,42 @@ export function TrendCover({ trend, settings, className = "", size = "card" }: {
           ),
         )}
       </div>
+    </div>
+  );
+}
+
+/** What to search Google Images for a trend: its own picture words (or name), as an outfit, for the right audience. */
+export const trendImageQuery = (trend: CuratedTrend, lens: Parameters<typeof audienceWord>[1]): string => `${audienceWord(trend.audience, lens)} ${trend.photo ?? trend.name} outfit`.trim();
+
+/** A real photo for a trend card (Google Images via the shopping key). Until it is there, or when there is no key, a soft wash with no icons. */
+export function TrendPhoto({ trend, settings }: { trend: CuratedTrend; settings: Pick<Settings, "shopKey" | "shopUrl" | "profile"> }) {
+  const key = (settings.shopKey ?? "").trim();
+  const query = trendImageQuery(trend, normaliseProfile(settings.profile).lens ?? "all");
+  const [img, setImg] = useState<TrendImage | null | undefined>(() => (key ? cachedTrendImage(query) : undefined));
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setBroken(false);
+    if (!key) {
+      setImg(undefined);
+      return;
+    }
+    let live = true;
+    const hit = cachedTrendImage(query);
+    if (hit !== undefined) setImg(hit);
+    else {
+      setImg(undefined);
+      trendImageFor(key, query, settings.shopUrl)
+        .then((v) => live && setImg(v))
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [key, query, settings.shopUrl]);
+  const show = !!img && !broken;
+  return (
+    <div className="absolute inset-0 bg-gradient-to-br from-[#f6e0e8] via-[#efe3d5] to-[#e8e1f6]" data-testid="trend-art" data-photo={show ? "yes" : "no"}>
+      {show && <img src={img!.image} alt={img!.title || trend.name} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { normaliseProfile } from "../lib/profile";
 import { searchConfig } from "../lib/grounded";
 import { Btn } from "./ui";
 import { ChevronRight } from "./icons";
-import { TrendCover } from "./PhotoTile";
+import { TrendPhoto } from "./PhotoTile";
 import { activeTrends, liveWanted, setLiveWanted, LIVE_KEY } from "../lib/trendsource";
 
 export function TrendsCard({ settings, weather, onOpenTrend, onProfile }: { settings: Settings; weather: string; onOpenTrend: (id: string) => void; onProfile: () => void }) {
@@ -85,19 +85,18 @@ export function TrendsCard({ settings, weather, onOpenTrend, onProfile }: { sett
           This list is a few months old and may be out of date.
         </p>
       )}
-      <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2" data-testid="trend-carousel">
+      <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:px-0" data-testid="trend-carousel">
         {rows.map((t, i) => (
           <article key={t.id} className="relative h-56 w-36 shrink-0 snap-start overflow-hidden rounded-3xl shadow-sm ring-1 ring-white/70" data-testid="curated-trend">
             <button type="button" aria-label={`About ${t.name}`} onClick={() => onOpenTrend(t.id)} className="absolute inset-0 block h-full w-full text-left">
-              <TrendCover trend={t} index={i} settings={settings} className="absolute inset-0" />
+              <TrendPhoto trend={t} settings={settings} />
+              <span aria-hidden className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/65 to-transparent" />
               <span className="absolute right-2 top-2 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-medium text-brand-dark" data-testid="trend-tag">
                 {t.tag}
               </span>
-              <span className="absolute inset-x-2 bottom-2 flex items-center gap-1.5">
-                <span className="min-w-0 grow rounded-2xl bg-white/90 px-2.5 py-1.5 font-display text-[0.9rem] leading-tight text-stone-900 shadow-sm">{t.name}</span>
-                <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/90 text-brand shadow-sm">
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </span>
+              <span className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-1.5 text-white">
+                <span className="min-w-0 font-display text-[1rem] leading-tight drop-shadow">{t.name}</span>
+                <ChevronRight className="mb-0.5 h-4 w-4 shrink-0 drop-shadow" />
               </span>
             </button>
           </article>

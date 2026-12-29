@@ -50,7 +50,7 @@ import { artFor, firstEmoji, moveArt } from "./cardart";
 
 describe("occasion cards", () => {
   it("defaults to the four built-ins", () => {
-    expect(occasionCardList(DEFAULT_SETTINGS).map((c) => c.label)).toEqual(["Work Days", "Evenings", "Casual Weekends", "Date Night"]);
+    expect(occasionCardList(DEFAULT_SETTINGS).map((c) => c.label)).toEqual(["Work Days", "Evenings", "Casual Outfit", "Date Night"]);
   });
   it("a renamed built-in keeps its matching rules", () => {
     const c = categoryOfCard({ id: "work", label: "Office", base: "work" });

@@ -30,29 +30,24 @@
   --color-stone-950: #1c1420;
 }
 
-html,
-body {
+/* The wash lives on <html> and spans the whole window, so tall screens never show a seam where the content ends. */
+html {
   min-height: 100%;
-  background: #fbeef2;
+  background-color: #fbeaf0;
+  background-image: radial-gradient(1200px 500px at 50% -120px, #fff6f9 0%, rgba(255, 246, 249, 0) 70%), linear-gradient(180deg, #fbeaf0 0%, #f7e3ec 100%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: #2a1f2e;
 }
 
 body {
-  background-image: radial-gradient(1200px 500px at 50% -120px, #fff6f9 0%, rgba(255, 246, 249, 0) 70%), linear-gradient(180deg, #fbeaf0 0%, #f7e3ec 100%);
-  background-attachment: fixed;
+  min-height: 100vh;
+  background: transparent;
 }
 
 .checker {
   /* Item pictures sit directly on the page or card: no tinted box behind them. */
   background: transparent;
-}
-
-/* soft card surface used across the app */
-.card {
-  background: #fff;
-  border: 1px solid rgba(224, 203, 214, 0.55);
-  border-radius: 1.25rem;
-  box-shadow: 0 6px 18px -10px rgba(106, 74, 140, 0.25);
 }
 
 /* leave room for the bottom bar on phones (and the notch) */
@@ -61,3 +56,290 @@ body {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Vibe cards on Home: little illustrated scenes. Resting: a slight sway. Hovered or selected: the arrival plays once (the resting picture is the finished one). */
+.vs { transform-box: fill-box; transform-origin: 50% 50%; }
+.vs-coat { animation: vs-sway 5s ease-in-out infinite; transform-origin: 50% 0%; }
+.vs-idle-sway { animation: vs-swayc 4.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.vs-idle-bob { animation: vs-bob 3.4s ease-in-out infinite; }
+.vs-tile:hover .vs-idle-sway, .vs-tile[aria-pressed="true"] .vs-idle-sway,
+.vs-tile:hover .vs-idle-bob, .vs-tile[aria-pressed="true"] .vs-idle-bob { animation: none; }
+.vs-tile:hover .vs-p1,
+.vs-tile[aria-pressed="true"] .vs-p1 { animation: vs-p1 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-p2,
+.vs-tile[aria-pressed="true"] .vs-p2 { animation: vs-p2 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-p3,
+.vs-tile[aria-pressed="true"] .vs-p3 { animation: vs-p3 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-lid,
+.vs-tile[aria-pressed="true"] .vs-lid { animation: vs-lid 7s ease-in-out 1 both; transform-origin: 50% 0%; }
+.vs-tile:hover .vs-shoeA,
+.vs-tile[aria-pressed="true"] .vs-shoeA { animation: vs-shoeA 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-shoeB,
+.vs-tile[aria-pressed="true"] .vs-shoeB { animation: vs-shoeB 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-suit,
+.vs-tile[aria-pressed="true"] .vs-suit { animation: vs-suit 7s linear 1 both; transform-origin: 50% 100%; }
+.vs-tile:hover .vs-gown,
+.vs-tile[aria-pressed="true"] .vs-gown { animation: vs-gown 7s linear 1 both; transform-origin: 50% 100%; }
+.vs-tile:hover .vs-hbig,
+.vs-tile[aria-pressed="true"] .vs-hbig { animation: vs-hbig 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-hsm,
+.vs-tile[aria-pressed="true"] .vs-hsm { animation: vs-hsm 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-glasses,
+.vs-tile[aria-pressed="true"] .vs-glasses { animation: vs-glasses 7s linear 1 both; }
+.vs-tile:hover .vs-spark,
+.vs-tile[aria-pressed="true"] .vs-spark { animation: vs-spark 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-tw1,
+.vs-tile[aria-pressed="true"] .vs-tw1 { animation: vs-tw1 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-tw2,
+.vs-tile[aria-pressed="true"] .vs-tw2 { animation: vs-tw2 7s ease-in-out 1 both; }
+.vs-tile:hover .vs-tw3,
+.vs-tile[aria-pressed="true"] .vs-tw3 { animation: vs-tw3 7s ease-in-out 1 both; }
+.vs-hbig, .vs-hsm, .vs-spark, .vs-tw1, .vs-tw2, .vs-tw3 { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .vs, .vs-tile .vs { animation: none !important; } }
+@keyframes vs-swayc { 0%,100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }
+@keyframes vs-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+
+@keyframes vs-fade {
+  0% { opacity:0 }
+  4% { opacity:1 }
+  90% { opacity:1 }
+  98% { opacity:0 }
+  100% { opacity:0 }
+}
+
+@keyframes vs-p1 {
+  0% { transform:translateY(-26px) }
+  5% { transform:translateY(-28px) }
+  8% { transform:translateY(-26px) }
+  11% { transform:translateY(-25px) }
+  14% { transform:translateY(-26px) }
+  17% { transform:translateY(-28px) }
+  20% { transform:translateY(-26px) }
+  22% { transform:translateY(-26px) }
+  34% { transform:translateY(0) }
+  100% { transform:translateY(0) }
+}
+
+@keyframes vs-p2 {
+  0% { transform:translateY(-26px) }
+  7% { transform:translateY(-28px) }
+  10% { transform:translateY(-26px) }
+  13% { transform:translateY(-25px) }
+  16% { transform:translateY(-26px) }
+  19% { transform:translateY(-28px) }
+  22% { transform:translateY(-26px) }
+  25% { transform:translateY(-25px) }
+  28% { transform:translateY(-26px) }
+  40% { transform:translateY(0) }
+  100% { transform:translateY(0) }
+}
+
+@keyframes vs-p3 {
+  0% { transform:translateY(-26px) }
+  9% { transform:translateY(-28px) }
+  12% { transform:translateY(-26px) }
+  15% { transform:translateY(-25px) }
+  18% { transform:translateY(-26px) }
+  21% { transform:translateY(-28px) }
+  24% { transform:translateY(-26px) }
+  27% { transform:translateY(-25px) }
+  30% { transform:translateY(-26px) }
+  34% { transform:translateY(-26px) }
+  46% { transform:translateY(0) }
+  100% { transform:translateY(0) }
+}
+
+@keyframes vs-lid {
+  0% { transform:scaleY(-0.4) }
+  48% { transform:scaleY(-0.4) }
+  60% { transform:scaleY(1.06) }
+  64% { transform:scaleY(1) }
+  100% { transform:scaleY(1) }
+}
+
+@keyframes vs-shoeA {
+  0% { transform:translate(120px,0) }
+  6% { transform:translate(120px,0) rotate(0deg) }
+  8.5% { transform:translate(100px,-9px) rotate(9deg) }
+  11% { transform:translate(80px,0) rotate(-2deg) }
+  11.6% { transform:translate(80px,0) rotate(0deg) }
+  16% { transform:translate(80px,0) rotate(0deg) }
+  18.5% { transform:translate(60px,-9px) rotate(9deg) }
+  21% { transform:translate(40px,0) rotate(-2deg) }
+  21.6% { transform:translate(40px,0) rotate(0deg) }
+  26% { transform:translate(40px,0) rotate(0deg) }
+  28.5% { transform:translate(20px,-9px) rotate(9deg) }
+  31% { transform:translate(0px,0) rotate(-2deg) }
+  31.6% { transform:translate(0px,0) rotate(0deg) }
+  100% { transform:translate(0,0) }
+}
+
+@keyframes vs-shoeB {
+  0% { transform:translate(120px,0) }
+  11% { transform:translate(120px,0) rotate(0deg) }
+  13.5% { transform:translate(100px,-9px) rotate(9deg) }
+  16% { transform:translate(80px,0) rotate(-2deg) }
+  16.6% { transform:translate(80px,0) rotate(0deg) }
+  21% { transform:translate(80px,0) rotate(0deg) }
+  23.5% { transform:translate(60px,-9px) rotate(9deg) }
+  26% { transform:translate(40px,0) rotate(-2deg) }
+  26.6% { transform:translate(40px,0) rotate(0deg) }
+  31% { transform:translate(40px,0) rotate(0deg) }
+  33.5% { transform:translate(20px,-9px) rotate(9deg) }
+  36% { transform:translate(0px,0) rotate(-2deg) }
+  36.6% { transform:translate(0px,0) rotate(0deg) }
+  100% { transform:translate(0,0) }
+}
+
+@keyframes vs-suit {
+  0% { transform:translate(-90.0px,-2.0px) rotate(1.5deg) }
+  2% { transform:translate(-79.7px,0.0px) rotate(-1.4deg) }
+  4% { transform:translate(-70.1px,-2.0px) rotate(1.4deg) }
+  6% { transform:translate(-61.0px,0.0px) rotate(-1.3deg) }
+  8% { transform:translate(-52.6px,-2.0px) rotate(1.3deg) }
+  10% { transform:translate(-44.8px,0.0px) rotate(-1.2deg) }
+  12% { transform:translate(-37.7px,-2.0px) rotate(1.2deg) }
+  14% { transform:translate(-31.1px,0.0px) rotate(-1.1deg) }
+  16% { transform:translate(-25.2px,-2.0px) rotate(1.1deg) }
+  18% { transform:translate(-19.9px,0.0px) rotate(-1.0deg) }
+  20% { transform:translate(-15.3px,-2.0px) rotate(1.0deg) }
+  22% { transform:translate(-11.2px,0.0px) rotate(-0.9deg) }
+  24% { transform:translate(-7.8px,-2.0px) rotate(0.9deg) }
+  26% { transform:translate(-5.0px,0.0px) rotate(-0.8deg) }
+  28% { transform:translate(-2.8px,-2.0px) rotate(0.8deg) }
+  30% { transform:translate(-1.2px,0.0px) rotate(-0.7deg) }
+  32% { transform:translate(-0.3px,-2.0px) rotate(0.7deg) }
+  34% { transform:translate(-0.0px,0.0px) rotate(0.0deg) }
+  100% { transform:translate(0,0) rotate(0deg) }
+}
+
+@keyframes vs-gown {
+  0% { transform:translate(96.0px,-3.0px) rotate(8.0deg) }
+  2% { transform:translate(85.0px,0.0px) rotate(-7.7deg) }
+  4% { transform:translate(74.7px,-3.0px) rotate(7.4deg) }
+  6% { transform:translate(65.1px,0.0px) rotate(-7.2deg) }
+  8% { transform:translate(56.1px,-3.0px) rotate(6.9deg) }
+  10% { transform:translate(47.8px,0.0px) rotate(-6.6deg) }
+  12% { transform:translate(40.2px,-3.0px) rotate(6.3deg) }
+  14% { transform:translate(33.2px,0.0px) rotate(-6.0deg) }
+  16% { transform:translate(26.9px,-3.0px) rotate(5.7deg) }
+  18% { transform:translate(21.3px,0.0px) rotate(-5.5deg) }
+  20% { transform:translate(16.3px,-3.0px) rotate(5.2deg) }
+  22% { transform:translate(12.0px,0.0px) rotate(-4.9deg) }
+  24% { transform:translate(8.3px,-3.0px) rotate(4.6deg) }
+  26% { transform:translate(5.3px,0.0px) rotate(-4.3deg) }
+  28% { transform:translate(3.0px,-3.0px) rotate(4.0deg) }
+  30% { transform:translate(1.3px,0.0px) rotate(-3.8deg) }
+  32% { transform:translate(0.3px,-3.0px) rotate(3.5deg) }
+  34% { transform:translate(0.0px,0.0px) rotate(0.0deg) }
+  100% { transform:translate(0,0) rotate(0deg) }
+}
+
+@keyframes vs-hbig {
+  0% { opacity:0;transform:scale(.2) }
+  35% { opacity:0;transform:scale(.2) }
+  37% { opacity:1;transform:scale(.6) }
+  45% { opacity:1;transform:scale(1.5) }
+  58% { opacity:0;transform:scale(2.1) }
+  100% { opacity:0;transform:scale(2.1) }
+}
+
+@keyframes vs-hsm {
+  0% { opacity:0;transform:translate(0,0) scale(.3) }
+  35% { opacity:0;transform:translate(0,0) scale(.3) }
+  37% { opacity:1;transform:translate(0,0) scale(.5) }
+  56% { opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1) }
+  100% { opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1) }
+}
+
+@keyframes vs-glasses {
+  0% { transform:translate(100px,0) rotate(0deg) }
+  2% { transform:translate(86.2px,-3.0px) rotate(3.7deg) }
+  4% { transform:translate(73.5px,0.0px) rotate(-3.4deg) }
+  6% { transform:translate(61.7px,-3.0px) rotate(3.1deg) }
+  8% { transform:translate(51.0px,0.0px) rotate(-2.9deg) }
+  10% { transform:translate(41.3px,-3.0px) rotate(2.6deg) }
+  12% { transform:translate(32.7px,0.0px) rotate(-2.3deg) }
+  14% { transform:translate(25.0px,-3.0px) rotate(2.0deg) }
+  16% { transform:translate(18.4px,0.0px) rotate(-1.7deg) }
+  18% { transform:translate(12.8px,-3.0px) rotate(1.4deg) }
+  20% { transform:translate(8.2px,0.0px) rotate(-1.1deg) }
+  22% { transform:translate(4.6px,-3.0px) rotate(0.9deg) }
+  24% { transform:translate(2.0px,0.0px) rotate(-0.6deg) }
+  26% { transform:translate(0.5px,-3.0px) rotate(0.3deg) }
+  28% { transform:translate(0,0) rotate(0deg) }
+  100% { transform:translate(0,0) rotate(0deg) }
+}
+
+@keyframes vs-spark {
+  0% { opacity:0;transform:scale(0) rotate(0deg) }
+  28% { opacity:0;transform:scale(0) rotate(0deg) }
+  31% { opacity:1;transform:scale(.7) rotate(20deg) }
+  40% { opacity:1;transform:scale(2.6) rotate(70deg) }
+  54% { opacity:0;transform:scale(3.2) rotate(110deg) }
+  100% { opacity:0;transform:scale(3.2) rotate(110deg) }
+}
+
+@keyframes vs-tw1 {
+  0% { opacity:0;transform:scale(0) }
+  30% { opacity:0;transform:scale(0) }
+  34% { opacity:1;transform:scale(1.2) rotate(30deg) }
+  44% { opacity:0;transform:scale(.4) rotate(90deg) }
+  100% { opacity:0 }
+}
+
+@keyframes vs-tw2 {
+  0% { opacity:0;transform:scale(0) }
+  33% { opacity:0;transform:scale(0) }
+  37% { opacity:1;transform:scale(1.2) rotate(30deg) }
+  47% { opacity:0;transform:scale(.4) rotate(90deg) }
+  100% { opacity:0 }
+}
+
+@keyframes vs-tw3 {
+  0% { opacity:0;transform:scale(0) }
+  36% { opacity:0;transform:scale(0) }
+  40% { opacity:1;transform:scale(1.2) rotate(30deg) }
+  50% { opacity:0;transform:scale(.4) rotate(90deg) }
+  100% { opacity:0 }
+}
+
+@keyframes vs-sway {
+  0% { transform:rotate(-1.6deg) }
+  50% { transform:rotate(1.6deg) }
+  100% { transform:rotate(-1.6deg) }
+}
+
+/* ---------- themes ---------- */
+/* Winter: an early-evening sky that deepens towards the street, and room at the end of every page for the scene. */
+html[data-theme="winter"] {
+  background-color: #e9eefa;
+  background-image: radial-gradient(1200px 500px at 50% -120px, #ffffff 0%, rgba(255, 255, 255, 0) 70%), linear-gradient(180deg, #ebf0fb 0%, #e3ddf2 45%, #b7b5da 78%, #8b90bf 100%);
+}
+html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20rem) + env(safe-area-inset-bottom)); }
+
+/* Scenery motion. The person and the snow are animated in code. */
+.wt-glow { animation: wt-glow 3s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+.wt-flick { animation: wt-flick 4s ease-in-out infinite; }
+.wt-steam { animation: wt-steam 2.4s linear infinite; }
+.wt-stuck { animation: wt-stuck 5.2s ease-in forwards; transform-box: fill-box; transform-origin: 50% 50%; }
+.wt-peck { animation: wt-peck 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 40% 100%; }
+.wt-wing { transform-box: fill-box; transform-origin: 0% 30%; }
+.wt-flee { animation: wt-flee 9s ease-in-out both; }
+.wt-flee .wt-wing { animation: wt-flap 0.16s linear infinite alternate; }
+@keyframes wt-glow { 0%,100% { opacity: 1; transform: scale(1.08); } 50% { opacity: 0.55; transform: scale(0.82); } }
+@keyframes wt-flick { 0%,100% { opacity: 1; } 45% { opacity: 0.85; } 60% { opacity: 1; } 80% { opacity: 0.92; } }
+@keyframes wt-steam { 0% { opacity: 0; transform: translateY(3px); } 40% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes wt-stuck { 0% { transform: scale(0.2); opacity: 1; } 5% { transform: scale(1.15); } 9% { transform: scale(1); } 60% { opacity: 1; transform: translateY(6px); } 100% { opacity: 0; transform: translateY(46px) scale(0.6); } }
+@keyframes wt-peck { 0%,60%,100% { transform: rotate(0); } 66% { transform: rotate(16deg); } 72% { transform: rotate(0); } 78% { transform: rotate(12deg); } 84% { transform: rotate(0); } }
+@keyframes wt-flee { 0% { transform: translate(0, 0); } 25% { transform: translate(180px, -190px); opacity: 1; } 30%,68% { transform: translate(340px, -300px); opacity: 0; } 72% { transform: translate(120px, -90px); opacity: 1; } 100% { transform: translate(0, 0); } }
+@keyframes wt-flap { from { transform: rotate(-35deg); } to { transform: rotate(45deg) scaleY(1.3); } }
+@media (prefers-reduced-motion: reduce) { .wt-glow, .wt-flick, .wt-steam, .wt-peck, .wt-flee { animation: none !important; } }
+
+/* the flurry round the person while they change */
+.wt-whirl { animation: wt-whirl 1.4s ease-out forwards; }
+.wt-whirl ellipse { animation: wt-swirl 0.5s linear infinite; }
+@keyframes wt-whirl { 0% { opacity: 0; } 18%, 65% { opacity: 0.95; } 100% { opacity: 0; } }
+@keyframes wt-swirl { to { stroke-dashoffset: -340; } }
+@media (prefers-reduced-motion: reduce) { .wt-whirl { display: none; } }
