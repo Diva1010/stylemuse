@@ -1,0 +1,181 @@
+{
+  "note": "The man's layers; see woman.json for what each field means. His hair is short, so nothing hangs behind the neck: 'neck' tucks a strip of his neck behind every head and thickens the jaw edge by 'rim' pixels, so a tilted head opens no gap. 'face' puts back teeth and eyes that background removal left see-through. The neck line runs along the jaw, above all the raised hands, so no 'keep' areas are needed; the winter bodies keep a touch more at the sides. 'handSide' tells rig_check.py where the raised hand is.",
+  "out": "public/art/character/man",
+  "frame": {
+    "left": 234.5,
+    "top": 80,
+    "width": 1259
+  },
+  "neckPivot": [865, 605],
+  "face": {
+    "from": "art-src",
+    "box": [750, 330, 980, 590]
+  },
+  "neck": {
+    "source": "man-casual-idle",
+    "area": [
+      [785, 560],
+      [895, 560],
+      [895, 658],
+      [785, 658]
+    ],
+    "rim": 3
+  },
+  "heads": {
+    "bare/idle": {
+      "source": "man-casual-idle",
+      "line": "jaw"
+    },
+    "bare/blink": {
+      "source": "man-head-bare-blink",
+      "line": "jaw"
+    },
+    "bare/look-left": {
+      "source": "man-head-bare-look-left",
+      "line": "jaw"
+    },
+    "bare/look-right": {
+      "source": "man-head-bare-look-right",
+      "line": "jaw"
+    },
+    "bare/smile": {
+      "source": "man-head-bare-smile",
+      "line": "jaw"
+    },
+    "bare/laugh": {
+      "source": "man-head-bare-laugh",
+      "line": "jaw"
+    },
+    "bare/hit": {
+      "source": "man-head-bare-hit",
+      "line": "jaw"
+    },
+    "beanie/idle": {
+      "source": "man-beanie-idle",
+      "line": "jaw"
+    },
+    "beanie/blink": {
+      "source": "man-head-beanie-blink",
+      "line": "jaw"
+    },
+    "beanie/look-left": {
+      "source": "man-head-beanie-look-left",
+      "line": "jaw"
+    },
+    "beanie/look-right": {
+      "source": "man-head-beanie-look-right",
+      "line": "jaw"
+    },
+    "beanie/smile": {
+      "source": "man-head-beanie-smile",
+      "line": "jaw"
+    },
+    "beanie/laugh": {
+      "source": "man-head-beanie-laugh",
+      "line": "jaw"
+    },
+    "beanie/hit": {
+      "source": "man-head-beanie-hit",
+      "line": "jaw"
+    }
+  },
+  "bodies": {
+    "winter/idle": {
+      "source": "man-winter-idle",
+      "line": "winter"
+    },
+    "winter/wave": {
+      "source": "man-winter-wave",
+      "line": "winter",
+      "handSide": "left"
+    },
+    "casual/idle": {
+      "source": "man-casual-idle",
+      "line": "jaw"
+    },
+    "casual/wave": {
+      "source": "man-casual-wave",
+      "line": "jaw",
+      "handSide": "left"
+    },
+    "work/idle": {
+      "source": "man-work-idle",
+      "line": "jaw"
+    },
+    "work/wave": {
+      "source": "man-work-wave",
+      "line": "jaw",
+      "handSide": "right"
+    },
+    "suit/idle": {
+      "source": "man-suit-idle",
+      "line": "jaw"
+    },
+    "suit/wave": {
+      "source": "man-suit-wave",
+      "line": "jaw",
+      "handSide": "left"
+    },
+    "luxury/idle": {
+      "source": "man-luxury-idle",
+      "line": "jaw"
+    },
+    "luxury/wave": {
+      "source": "man-luxury-wave",
+      "line": "jaw",
+      "handSide": "left"
+    },
+    "winter/sip": {
+      "source": "man-head-beanie-sip",
+      "whole": true
+    }
+  },
+  "lines": {
+    "jaw": [
+      [0, 532],
+      [718, 532],
+      [735, 539],
+      [745, 558],
+      [755, 573],
+      [765, 583],
+      [775, 592],
+      [785, 603],
+      [800, 609],
+      [832, 622],
+      [865, 630],
+      [898, 626],
+      [930, 612],
+      [945, 602],
+      [955, 590],
+      [965, 580],
+      [975, 569],
+      [985, 554],
+      [995, 533],
+      [1010, 532],
+      [1728, 532]
+    ],
+    "winter": [
+      [0, 532],
+      [718, 532],
+      [735, 539],
+      [745, 542],
+      [755, 557],
+      [765, 567],
+      [775, 576],
+      [785, 587],
+      [800, 593],
+      [832, 622],
+      [865, 630],
+      [898, 626],
+      [930, 596],
+      [945, 586],
+      [955, 574],
+      [965, 564],
+      [975, 553],
+      [985, 538],
+      [995, 533],
+      [1010, 532],
+      [1728, 532]
+    ]
+  }
+}

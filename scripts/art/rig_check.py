@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dev tool: put the head on the bodies, straight and tilted, draw a sheet and measure the neck joint and frame jumps.
 
-    python3 scripts/art/rig_check.py <cut-out folder> <output folder>
+    python3 scripts/art/rig_check.py <cut-out folder> <output folder> [scripts/art/man.json]
 """
 import json
 import sys
@@ -46,9 +46,9 @@ def under_jaw_gap(im, neck):
     return int((a < 200).sum())
 
 
-def on_body_canvas(cut_dir, source):
+def on_body_canvas(cut_dir, source, config):
     """The single source picture, scaled and placed like the layers."""
-    f = json.loads(Path("scripts/art/woman.json").read_text())["frame"]
+    f = config["frame"]
     s = 600 / f["width"]
     src = Image.open(Path(cut_dir) / f"{source}.png").convert("RGBa")
     ref = Image.new("RGBA", (600, 1020))
@@ -56,8 +56,10 @@ def on_body_canvas(cut_dir, source):
     return ref
 
 
-def main(cut_dir, out_dir):
-    cfg = json.loads(Path("scripts/art/woman.json").read_text())
+def main(cut_dir, out_dir, config="scripts/art/woman.json"):
+    global ROOT
+    cfg = json.loads(Path(config).read_text())
+    ROOT = Path(cfg["out"])
     rig = json.loads((ROOT / "rig.json").read_text())
     out = Path(out_dir)
     bodies = [n for n, b in cfg["bodies"].items() if not b.get("whole")]
@@ -86,9 +88,9 @@ def main(cut_dir, out_dir):
         if not body.endswith("/wave"):
             continue
         look = body.split("/")[0]
-        ref = np.array(on_body_canvas(cut_dir, cfg["bodies"][body]["source"]))[..., 3]
+        ref = np.array(on_body_canvas(cut_dir, cfg["bodies"][body]["source"], cfg))[..., 3]
         got = np.array(load(f"body/{body}.webp"))[..., 3]
-        area = slice(round((1208 - left) * s), 600) if look in ("work", "luxury") else slice(0, round((505 - left) * s))
+        area = slice(round((1208 - left) * s), 600) if cfg["bodies"][body].get("handSide", "right" if look in ("work", "luxury") else "left") == "right" else slice(0, round((505 - left) * s))
         rows = slice(0, round(900 * s))
         lost = int(((ref[rows, area] > 200) & (got[rows, area] < 100)).sum())
         print(f"{'PASS' if lost <= 5 else 'FAIL'}  {body:14s} {lost} px lost")
@@ -99,7 +101,7 @@ def main(cut_dir, out_dir):
         hat = "beanie" if look == "winter" else "bare"
         nx, ny = rig["looks"][look]["neck"]
         im = np.array(compose(f"head/{hat}/idle.webp", f"body/{body}.webp", rig, look, 0)).astype(float)
-        ref = np.array(on_body_canvas(cut_dir, cfg["bodies"][body]["source"])).astype(float)
+        ref = np.array(on_body_canvas(cut_dir, cfg["bodies"][body]["source"], cfg)).astype(float)
         d = np.abs(im - ref)[ny - 30 : ny + 40, nx - 40 : nx + 40, :3].mean(axis=2)
         print(f"{body:14s} {hat:6s} average difference {d.mean():4.1f}/255, clearly different {100 * (d > 30).mean():4.1f}%")
 
@@ -139,4 +141,4 @@ def main(cut_dir, out_dir):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

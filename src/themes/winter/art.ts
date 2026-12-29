@@ -1,6 +1,11 @@
 // Which pictures make up the person, and the few rules for moving them. The pictures are built by scripts/art/ into
 // public/art/: a head layer drawn behind and a body layer drawn in front, on one shared layout.
+import type { Lens } from "../../types";
 import type { Look } from "../wear";
+
+export type Who = "woman" | "man";
+/** "Trends for: Menswear" puts the man under the lamp; womenswear, gender-neutral and everything keep the woman. */
+export const characterFor = (lens: Lens): Who => (lens === "men" ? "man" : "woman");
 
 export type Body = "winter" | Look;
 export type Hat = "beanie" | "bare";
@@ -25,14 +30,37 @@ export function frameFor(act: string, k: number, blinking: boolean, gaze: Frame)
   return blinking ? "blink" : gaze;
 }
 
-// only one picture person so far; every profile gets them
-const ROOT = "art/character/woman";
-export const bodyUrl = (body: Body, pose: Pose = "idle", base = import.meta.env.BASE_URL) => `${base}${ROOT}/body/${body}/${pose}.webp`;
-export const headUrl = (hat: Hat, frame: Frame, base = import.meta.env.BASE_URL) => `${base}${ROOT}/head/${hat}/${frame}.webp`;
+const root = (who: Who) => `art/character/${who}`;
+export const bodyUrl = (body: Body, pose: Pose = "idle", base = import.meta.env.BASE_URL, who: Who = "woman") => `${base}${root(who)}/body/${body}/${pose}.webp`;
+export const headUrl = (hat: Hat, frame: Frame, base = import.meta.env.BASE_URL, who: Who = "woman") => `${base}${root(who)}/head/${hat}/${frame}.webp`;
 
-export function outfitUrls(look: Look | null, base = import.meta.env.BASE_URL): string[] {
+export function outfitUrls(look: Look | null, base = import.meta.env.BASE_URL, who: Who = "woman"): string[] {
   const o = outfitFor(look);
-  return [...posesFor(o.body).map((p) => bodyUrl(o.body, p, base)), ...FRAMES.map((f) => headUrl(o.hat, f, base))];
+  return [...posesFor(o.body).map((p) => bodyUrl(o.body, p, base, who)), ...FRAMES.map((f) => headUrl(o.hat, f, base, who))];
+}
+
+export interface Outfit {
+  look: Look | null;
+  poses: Pose[];
+}
+
+/**
+ * Load the pictures for a look and say what can be shown; null if nothing can.
+ * The woman needs every picture (the drawn person stands in otherwise). The man stays himself: a look without its standing
+ * body or a head becomes his casual clothes, and a missing wave or sip only means that he does not make that move.
+ */
+export async function loadOutfit(who: Who, look: Look | null, load: (url: string) => Promise<unknown>, base = import.meta.env.BASE_URL): Promise<Outfit | null> {
+  const choices: (Look | null)[] = who === "man" && look !== "casual" ? [look, "casual"] : [look];
+  for (const choice of choices) {
+    const o = outfitFor(choice);
+    const poses = posesFor(o.body);
+    const loads = poses.map((p) => load(bodyUrl(o.body, p, base, who)).then(() => true, () => false));
+    const heads = Promise.all(FRAMES.map((f) => load(headUrl(o.hat, f, base, who)))).then(() => true, () => false);
+    const [headsIn, ...posesIn] = await Promise.all([heads, ...loads]);
+    const have = poses.filter((_, i) => posesIn[i]);
+    if (headsIn && have.includes("idle") && (who === "man" || have.length === poses.length)) return { look: choice, poses: have };
+  }
+  return null;
 }
 
 // Layout in the person's own 200 x 340 drawing space (the body picture is 600 x 1020).

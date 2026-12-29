@@ -48,6 +48,34 @@ def extend_under(head, keep, covered):
     keep |= grow
 
 
+def solid_face(rgba, original, box):
+    """Background removal can leave teeth and eyes partly see-through: inside `box`, put back the original, fully solid."""
+    im = Image.new("1", (rgba.shape[1], rgba.shape[0]), 0)
+    ImageDraw.Draw(im).ellipse(box, fill=1)
+    face = np.array(im, dtype=bool)
+    rgba[face, :3] = original[face]
+    rgba[face, 3] = 255
+
+
+def tuck_neck(head, neck, area, line, rim):
+    """Put a strip of neck behind the head, from just above the jaw line downwards: the body covers it until a tilted head
+    leaves a sliver open. For short hair, where there is nothing hanging to do that job."""
+    place = polygons(head.shape, [area]) & (neck[..., 3] > 128)
+    under = place & ~above_line(head.shape, [[x, y - 8] for x, y in line])
+    over = head.astype(float) / 255
+    alpha = over[..., 3:]
+    mixed = over[..., :3] * alpha + neck[..., :3] / 255 * (1 - alpha)
+    head[under, :3] = np.round(mixed[under] * 255).astype(np.uint8)
+    head[under, 3] = 255
+    # and thicken the lower edge of the jaw by a hair, so tilting it does not lift it off the edge of the body
+    solid = head[..., 3] > 240
+    dist, (iy, ix) = ndimage.distance_transform_edt(~solid, return_indices=True)
+    grow = ~solid & (dist <= rim)
+    grow[: min(y for _, y in line)] = False  # the hair and ears stay as they are
+    head[grow, :3] = head[iy[grow], ix[grow], :3]
+    head[grow, 3] = 255
+
+
 def on_canvas(rgba, size, scale, offset):
     """Scale a source-sized layer and place it so that source point (0, 0) lands at `offset`."""
     im = Image.fromarray(rgba)
@@ -80,6 +108,9 @@ def main(cut_dir, config="scripts/art/woman.json"):
     for kind in ("heads", "bodies"):
         for name, spec in cfg[kind].items():
             rgba = np.array(Image.open(Path(cut_dir) / f"{spec['source']}.png").convert("RGBA"))
+            if "face" in cfg:
+                original = np.array(Image.open(Path(cfg["face"]["from"]) / f"{spec['source']}.png").convert("RGB"))
+                solid_face(rgba, original, cfg["face"]["box"])
             layer = rgba.copy()
             above = np.zeros(rgba.shape[:2], bool) if spec.get("whole") else above_line(rgba.shape, cfg["lines"][spec["line"]])
             if kind == "bodies":
@@ -97,8 +128,13 @@ def main(cut_dir, config="scripts/art/woman.json"):
                 # a few rows past the line too: otherwise scaling leaves a hairline through the hair where the layers meet
                 strand = (rgba[..., :3].mean(axis=2) < 80) & (rgba[..., 0].astype(int) - rgba[..., 1] <= 25) & (rgba[..., 3] > 0)
                 keep = above | (ndimage.binary_dilation(above, structure=np.ones((3, 1)), iterations=10) & strand)
-                extend_under(layer, keep, ~above & (rgba[..., 3] == 255))
+                neck = cfg.get("neck")
+                if neck is None:
+                    extend_under(layer, keep, ~above & (rgba[..., 3] == 255))
                 layer[~keep] = 0
+                if neck:
+                    tucked = np.array(Image.open(Path(cut_dir) / f"{neck['source']}.png").convert("RGBA"))
+                    tuck_neck(layer, tucked, neck["area"], cfg["lines"][spec["line"]], neck["rim"])
                 size, offset, limit, sub = HEAD, head_offset, LIMIT["head"], "head"
             bytes_, q = save_webp(on_canvas(layer, size, scale, offset), out / sub / f"{name}.webp", limit)
             report[f"{sub}/{name}"] = (bytes_, q)

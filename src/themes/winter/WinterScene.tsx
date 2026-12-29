@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Character, CHANGE_SWAP_MS, type CharacterHandle } from "./Character";
 import { PictureCharacter } from "./PictureCharacter";
+import { characterFor } from "./art";
 import { computeLayout, createEngine, type Engine, type Layout } from "./engine";
 import { FairyLights, Fir, LampPost, Robin } from "./Scenery";
 import { GarmentIcon } from "./Garments";
@@ -37,7 +38,7 @@ function usePageColumn(): [number, number] | null {
 /** Winter: deep snow, a tall lamp post, fairy lights, someone bundled up under the lamp, and snowballs to roll, stack and throw. */
 export function WinterScene({ lens }: { lens: Lens }) {
   // "whose fashion" picks who stands under the lamp (everything / neutral: the woman)
-  const person = lens === "men" ? "man" : "woman";
+  const person = characterFor(lens);
   const back = useRef<HTMLCanvasElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
   const eng = useRef<Engine | null>(null);
@@ -48,7 +49,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
   const [birdAway, setBirdAway] = useState(false);
   const column = usePageColumn();
   const [look, setLook] = useState<Look | null>(null);
-  /** The drawn person only stands in if a picture will not load. */
+  /** The drawn person only stands in if one of the woman's pictures will not load; the man never gives way to it. */
   const [drawn, setDrawn] = useState(false);
   const swap = useRef(0);
   const [drag, setDrag] = useState<WearDrag | null>(null);
@@ -219,10 +220,10 @@ export function WinterScene({ lens }: { lens: Lens }) {
             style={{ left: L.person.left - 6, top: L.person.top + 4, width: L.person.w + 12, height: L.person.h - 4 }}
           />
         )}
-        {drawn ? (
+        {drawn && person === "woman" ? (
           <Character ref={who} kind={person} look={look} still={still} onThrow={lob} style={spot} />
         ) : (
-          <PictureCharacter ref={who} kind={person} look={look} still={still} onThrow={lob} style={spot} onFail={() => setDrawn(true)} />
+          <PictureCharacter key={person} ref={who} kind={person} look={look} still={still} onThrow={lob} style={spot} onFail={() => person === "woman" && setDrawn(true)} />
         )}
         {drag && (
           <p

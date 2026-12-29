@@ -1,4 +1,4 @@
-// Browser check for the picture person. Uses the Chrome already on this machine; set CHROME to point somewhere else.
+// Browser check for the picture people. Uses the Chrome already on this machine; set CHROME to point somewhere else.
 //   npm run e2e               checks only
 //   SHOTS=some/folder npm run e2e   also saves pictures of the person
 import assert from "node:assert/strict";
@@ -40,6 +40,22 @@ async function visit(block, calm) {
   await page.waitForSelector('[data-focus="work"]');
   await wait(1200);
   return { page, errors, context };
+}
+
+const who = (page) => page.$eval('[data-testid="person"]', (p) => p.dataset.who);
+/** Every picture on the person belongs to `name`. */
+const onlyFrom = (page, name) => page.$$eval('[data-testid="person"] img', (imgs, name) => imgs.length > 0 && imgs.every((i) => i.src.includes(`/character/${name}/`)), name);
+
+/** Choose "Trends for" in the Style Profile, the way a person would, and come back Home. */
+async function lens(page, label) {
+  const click = (scope, text) => page.evaluate((scope, text) => [...document.querySelectorAll(scope)].find((b) => b.textContent.trim() === text).click(), scope, text);
+  await page.click('[data-testid="trends-lens-set"]');
+  await page.waitForSelector('[data-testid="profile-lens"]');
+  await click('[data-testid="profile-lens"] button', label);
+  await wait(300);
+  await click('nav[aria-label="Main"] button', "Home");
+  await page.waitForSelector('[data-focus="work"]');
+  await wait(1200);
 }
 
 /** What the person is showing now (the newest layer, once any cross-fade is over). */
@@ -249,6 +265,57 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
     console.log("ok  one picture missing: falls back when it is needed");
+  }
+  {
+    const { page, errors, context } = await visit();
+    assert.equal(await who(page), "woman", "everything: the woman");
+    await lens(page, "Womenswear");
+    assert.equal(await who(page), "woman");
+    await lens(page, "Gender-neutral");
+    assert.equal(await who(page), "woman");
+    await lens(page, "Menswear");
+    let p = await person(page);
+    assert.deepEqual([await who(page), p.art, p.body, p.hat], ["man", "picture", "winter", "beanie"], "menswear: the man, in winter clothes");
+    assert.ok(await onlyFrom(page, "man"), "all his own pictures");
+    await shot(page, "man-winter");
+    const seen = new Set();
+    for (const [card, body] of [["weekend", "casual"], ["work", "work"], ["date", "suit"], ["aes:Quiet Luxury", "luxury"]]) {
+      await drop(page, card);
+      p = await person(page);
+      assert.deepEqual([p.body, p.hat, p.layers], [body, "bare", 1], `${card} dresses the man`);
+      assert.ok(await onlyFrom(page, "man"));
+      seen.add(p.body);
+      await shot(page, `man-${p.body}`);
+    }
+    assert.equal(seen.size, 4, "each card changes his look");
+    await pin(page, "wave");
+    assert.ok(await until(page, (q) => q.pose === "wave"), "he waves");
+    await shot(page, "man-wave");
+    await page.evaluate(() => (Math.random = () => 0.99));
+    await lens(page, "Show everything");
+    assert.deepEqual([await who(page), (await person(page)).body], ["woman", "winter"], "and back to the woman");
+    assert.ok(await onlyFrom(page, "woman"));
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("ok  menswear: the man, every card, and back to the woman");
+  }
+  {
+    const { page, errors, context } = await visit(/character\/man\/body\/suit\//);
+    await lens(page, "Menswear");
+    await drop(page, "date");
+    const p = await person(page);
+    assert.deepEqual([await who(page), p.art, p.body], ["man", "picture", "casual"], "a missing look becomes his casual one");
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("ok  man, one look missing: casual");
+  }
+  {
+    const { page, errors, context } = await visit(/art\/character\/man\//);
+    await lens(page, "Menswear");
+    assert.equal(await page.$$eval('[data-testid="person"][data-who="woman"], [data-testid="person"]:not([data-art="picture"])', (n) => n.length), 0, "no woman and no drawing");
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("ok  man, every picture missing: nobody else stands in");
   }
 } finally {
   await browser.close();

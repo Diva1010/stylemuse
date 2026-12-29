@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Look } from "../wear";
-import { bodyUrl, clampTilt, FEET, frameFor, FRAMES, gazeFrame, HEAD_BOX, headUrl, hitsPicture, MOUTH, NECK, outfitFor, outfitUrls, posesFor, type Frame } from "./art";
+import { bodyUrl, clampTilt, FEET, frameFor, FRAMES, gazeFrame, HEAD_BOX, headUrl, hitsPicture, loadOutfit, MOUTH, NECK, outfitFor, outfitUrls, posesFor, type Frame, type Outfit, type Who } from "./art";
 import { Burst } from "./Burst";
 import type { CharacterHandle, CharacterProps } from "./Character";
 import { SnowStuck } from "./CharacterFx";
@@ -49,19 +49,19 @@ const HEAD_STYLE = {
 const FEET_ORIGIN = `50% ${pc(FEET, 340)}`;
 
 /** One whole outfit: the head frames (one showing) behind the body poses (one showing). `old` is the one being left. */
-function Layers({ look, reg, old }: { look: Look | null; reg: Reg; old: boolean }) {
+function Layers({ who, look, poses, reg, old }: Outfit & { who: Who; reg: Reg; old: boolean }) {
   const o = outfitFor(look);
   const r: Reg = old ? () => () => {} : reg;
   return (
     <div ref={reg(old ? "old" : "new")} style={FILL}>
       <div ref={r("head")} data-part="head" style={HEAD_STYLE}>
         {FRAMES.map((f) => (
-          <img key={f} ref={r(`f-${f}`)} src={headUrl(o.hat, f)} alt="" decoding="sync" draggable={false} data-frame={f} data-hat={o.hat} style={{ ...FILL, opacity: f === "idle" ? 1 : 0 }} />
+          <img key={f} ref={r(`f-${f}`)} src={headUrl(o.hat, f, undefined, who)} alt="" decoding="sync" draggable={false} data-frame={f} data-hat={o.hat} style={{ ...FILL, opacity: f === "idle" ? 1 : 0 }} />
         ))}
       </div>
       <div ref={r("torso")} style={{ ...FILL, transformOrigin: FEET_ORIGIN, willChange: "transform" }}>
-        {posesFor(o.body).map((p) => (
-          <img key={p} ref={r(`p-${p}`)} src={bodyUrl(o.body, p)} alt="" decoding="sync" draggable={false} data-body={o.body} data-pose={p} style={{ ...FILL, opacity: p === "idle" ? 1 : 0 }} />
+        {poses.map((p) => (
+          <img key={p} ref={r(`p-${p}`)} src={bodyUrl(o.body, p, undefined, who)} alt="" decoding="sync" draggable={false} data-body={o.body} data-pose={p} style={{ ...FILL, opacity: p === "idle" ? 1 : 0 }} />
         ))}
       </div>
     </div>
@@ -74,7 +74,7 @@ function put(node: HTMLElement | null | undefined, key: "opacity" | "transform",
 }
 
 export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { onFail: () => void }>(function PictureCharacter(
-  { look = null, style, still, onThrow, onFail },
+  { kind: who, look = null, style, still, onThrow, onFail },
   handle,
 ) {
   const el = useRef<Record<string, HTMLElement | null>>({});
@@ -82,7 +82,7 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
     el.current[k] = n;
   };
   /** What is on screen: it follows `look` once that outfit's pictures are ready. */
-  const [shown, setShown] = useState<{ look: Look | null; from?: Look | null; ready: boolean }>({ look, ready: false });
+  const [shown, setShown] = useState<Outfit & { from?: Outfit; ready: boolean }>({ look, poses: posesFor(outfitFor(look).body), ready: false });
   const [snow, setSnow] = useState<{ id: number; x: number; y: number }[]>([]);
   const st = useRef({
     act: "idle" as Act, t: 0, since: 0, queue: [] as Act[], pointer: null as number | null, gaze: "idle" as Frame, glance: "look-left" as Frame,
@@ -110,27 +110,28 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
     },
     change(to) {
       // the new pictures start loading now, so they are decoded by the time the cloud is thickest
-      outfitUrls(to).forEach((u) => preload(u).catch(() => {}));
+      outfitUrls(to, undefined, who).forEach((u) => preload(u).catch(() => {}));
       if (!still) start("change", ["smile"]);
     },
   }));
 
   useEffect(() => {
     let current = true;
-    Promise.all(outfitUrls(look).map(preload)).then(
-      () => current && setShown((s) => (!s.ready || still ? { look, ready: true } : s.look === look ? s : { look, from: s.look, ready: true })),
-      () => current && live.current.onFail(),
-    );
+    loadOutfit(who, look, preload).then((next) => {
+      if (!current) return;
+      if (!next) return live.current.onFail();
+      setShown((s) => (!s.ready || still ? { ...next, ready: true } : s.look === next.look ? s : { ...next, from: { look: s.look, poses: s.poses }, ready: true }));
+    });
     return () => {
       current = false;
     };
-  }, [look, still]);
+  }, [who, look, still]);
   // once the first outfit is up, fetch the casual one quietly so the first change is instant
   useEffect(() => {
     if (!shown.ready) return;
-    const t = setTimeout(() => outfitUrls("casual").forEach((u) => preload(u).catch(() => {})), 1200);
+    const t = setTimeout(() => outfitUrls("casual", undefined, who).forEach((u) => preload(u).catch(() => {})), 1200);
     return () => clearTimeout(t);
-  }, [shown.ready]);
+  }, [shown.ready, who]);
   // hide the incoming outfit before it is first painted; the loop fades it in
   useLayoutEffect(() => {
     if (shown.from === undefined) return;
@@ -228,7 +229,7 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
         put(e.old, "opacity", (1 - s.fade).toFixed(3));
         if (s.fade === 1) {
           s.fade = null;
-          setShown((o) => ({ look: o.look, ready: true })); // once per change: drop the old outfit
+          setShown((o) => ({ look: o.look, poses: o.poses, ready: true })); // once per change: drop the old outfit
         }
       }
       if (still) return; // reduced motion: the pictures change, nothing moves
@@ -263,13 +264,14 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
     };
   }, [still]);
 
-  const outfits = shown.from === undefined ? [{ look: shown.look, old: false }] : [{ look: shown.from, old: true }, { look: shown.look, old: false }];
+  const now = { look: shown.look, poses: shown.poses, old: false };
+  const outfits = shown.from === undefined ? [now] : [{ ...shown.from, old: true }, now];
   return (
-    <div style={{ ...style, visibility: shown.ready ? "visible" : "hidden" }} aria-hidden data-testid="person" data-art="picture">
+    <div style={{ ...style, visibility: shown.ready ? "visible" : "hidden" }} aria-hidden data-testid="person" data-art="picture" data-who={who}>
       <div style={{ position: "absolute", left: pc(40, 200), top: pc(FEET - 11, 340), width: pc(120, 200), height: pc(18, 340), background: "radial-gradient(closest-side, rgba(50,50,100,.45), rgba(50,50,100,0))" }} />
       <div ref={reg("all")} data-part="all" style={{ ...FILL, transformOrigin: FEET_ORIGIN, willChange: still ? undefined : "transform" }}>
         {outfits.map((o) => (
-          <Layers key={outfitFor(o.look).body} look={o.look} old={o.old} reg={reg} />
+          <Layers key={outfitFor(o.look).body} who={who} look={o.look} poses={o.poses} old={o.old} reg={reg} />
         ))}
         {!still && (
           <div ref={reg("breath")} style={{ position: "absolute", left: pc(MOUTH.x, 200), top: pc(MOUTH.y, 340), width: pc(16, 200), height: pc(12, 340), opacity: 0, willChange: "transform, opacity" }}>
