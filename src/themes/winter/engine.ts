@@ -1,6 +1,8 @@
 // The winter scene's physics and drawing: snow in three depths, a soft drift along the bottom, snowballs you roll, carry and throw,
 // balls that stack into snowmen, splats, and the ball the person under the lamp throws back. Plain canvas, no libraries.
 
+import { createLedges } from "./ledges";
+
 export interface Layout {
   W: number;
   H: number;
@@ -129,6 +131,7 @@ export function createEngine(
   let time = 0;
   let wind = 0;
   let nextId = 1;
+  const snowLedges = createLedges();
 
   // one soft flake picture, drawn at any size
   const sprite = document.createElement("canvas");
@@ -525,6 +528,7 @@ export function createEngine(
   function drawFront() {
     const c = fctx;
     c.clearRect(0, 0, L.W, L.H);
+    snowLedges(c, time, L.W, L.H, L.sc);
     for (const s of stacks) {
       shadow(c, s.x, s.balls[0].r);
       for (const b of s.balls) drawBall(c, b);

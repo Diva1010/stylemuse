@@ -87,6 +87,7 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
   const st = useRef({
     act: "idle" as Act, t: 0, since: 0, queue: [] as Act[], pointer: null as number | null, gaze: "idle" as Frame, glance: "look-left" as Frame,
     blink: 2, thrown: false, id: 0, fade: null as number | null,
+    face: "idle" as Frame, was: "idle" as Frame, mix: 1,
     tilt: { x: 0, v: 0 }, lean: { x: 0, v: 0 },
   });
   // where the person stands, from the layout we were given: nothing has to be measured on the page
@@ -165,12 +166,14 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       }
       const t = s.t;
       const k = Math.min(1, t / LENGTH[s.act]);
-      /** Eases a shudder in, so it does not start with a jump. */
-      const onset = Math.min(1, t * 12);
+      /** Grows from nothing and dies away again, so a movement neither starts nor ends with a jump. */
+      const swell = Math.min(1, t * 4, (LENGTH[s.act] - t) * 3);
+      /** A rounded bounce, `rate` times a second: it never has a sharp corner at the bottom. */
+      const bounce = (rate: number) => (1 - Math.cos(t * rate * 2 * Math.PI)) / 2;
       const breathe = Math.sin(time * 2.1);
       let tilt = Math.sin(time * 0.8) * 1.2; // where the head and body want to be: springs take them there
       let lean = Math.sin(time * 0.7) * 0.8;
-      let jitter = 0; // quick shudders, added on top of the spring
+      let wobble = 0; // added on top of the spring
       let hop = 0;
       let dx = 0;
       let sx = 1;
@@ -178,15 +181,19 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       if (s.act === "tilt") tilt = Math.sin(k * Math.PI) * 3;
       else if (s.act === "change") ({ hop, sx, sy } = changeMotion(k));
       else if (s.act === "cheer") {
-        const fading = Math.min(1, (1 - k) * 4) * onset;
-        hop = Math.abs(Math.sin(t * 8)) * 12 * fading;
-        jitter = Math.sin(t * 9) * 3 * fading;
+        hop = bounce(2) * 9 * swell;
+        wobble = Math.sin(t * 5) * 1.8 * swell;
+      } else if (s.act === "laugh") {
+        // shoulders shaking: small soft bounces with the head rocking slowly
+        hop = bounce(3) * 3 * swell;
+        sy = 1 + bounce(3) * 0.008 * swell;
+        wobble = Math.sin(t * 5.5) * 1.6 * swell;
       } else if (s.act === "shocked") {
-        lean = -5 * (1 - k);
-        jitter = Math.sin(t * 34) * 3 * onset;
+        lean = -4 * Math.sin(k * Math.PI); // one soft recoil
       } else if (s.act === "shake") {
-        dx = Math.sin(t * 30) * 3 * (1 - k) * onset;
-        jitter = Math.sin(t * 22) * 3 * (1 - k) * onset;
+        // brushing the snow off: two unhurried sways
+        dx = Math.sin(k * 4 * Math.PI) * 1.5 * swell;
+        wobble = Math.sin(k * 4 * Math.PI) * 2.2 * swell;
       } else if (s.act === "throw") {
         // lean back, then snap forward and let fly
         lean = k < 0.55 ? 6 * (k / 0.55) : -6 * (1 - (k - 0.55) / 0.45);
@@ -202,7 +209,14 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       if (s.blink < -0.13) s.blink = 1.6 + Math.random() * 3.4;
       s.gaze = s.pointer === null ? (s.act === "glance" && k > 0.2 && k < 0.8 ? s.glance : "idle") : gazeFrame(s.pointer, s.gaze);
       const frame = frameFor(s.act, k, s.blink < 0, s.gaze);
-      for (const f of FRAMES) put(e[`f-${f}`], "opacity", f === frame ? "1" : "0");
+      // one face melts into the next (the old one stays solid underneath); a blink is quick enough to just swap
+      if (frame !== s.face) Object.assign(s, { was: s.face, face: frame, mix: still || frame === "blink" || s.face === "blink" ? 1 : 0 });
+      s.mix = Math.min(1, s.mix + dt / 0.16);
+      for (const f of FRAMES) {
+        const node = e[`f-${f}`];
+        put(node, "opacity", f === s.face ? (s.mix === 1 ? "1" : s.mix.toFixed(3)) : f === s.was && s.mix < 1 ? "1" : "0");
+        if (node) node.style.zIndex = f === s.face ? "1" : "0";
+      }
       // only outfits that have the picture can take the pose
       const pose = (s.act === "wave" || s.act === "sip") && e[`p-${s.act}`] ? s.act : "idle";
       for (const p of ["idle", "wave", "sip"]) put(e[`p-${p}`], "opacity", p === pose ? "1" : "0");
@@ -222,7 +236,7 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       const unit = live.current.place.width / 200; // one drawing unit in screen pixels
       // breathing lifts the chest a touch; the head rides with the neck so the joint stays shut
       const grow = 0.004 * (1 + breathe);
-      const angle = clampTilt(spring(s.tilt, tilt, dt) + jitter);
+      const angle = clampTilt(spring(s.tilt, tilt, dt) + wobble);
       put(e.head, "transform", `translate3d(0, ${(-(FEET - NECK.y) * grow * unit).toFixed(2)}px, 0) rotate(${angle.toFixed(2)}deg)`);
       put(e.torso, "transform", `scale(1, ${(1 + grow).toFixed(4)})`);
       put(e.all, "transform", `translate3d(${(dx * unit).toFixed(2)}px, ${(-hop * unit).toFixed(2)}px, 0) rotate(${spring(s.lean, lean, dt).toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`);

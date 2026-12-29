@@ -95,15 +95,16 @@ export function Fir({ x, ground, sc }: { x: number; ground: number; sc: number }
 }
 
 /** Warm fairy lights: a thin twisted wire hung in two swags from the lamp to the fir, with a few turns around the tree. */
-export function FairyLights({ L }: { L: Layout }) {
+/** `gap` is the page's column: the long string passes out of sight behind it, so it never runs under text or see-through tiles. */
+export function FairyLights({ L, gap }: { L: Layout; gap: [number, number] | null }) {
   const sc = L.sc;
   const { wires, bulbs } = useMemo(() => {
     const start = { x: L.lampX + 30 * sc, y: L.surfaceY - 312 * sc };
     const end = { x: L.treeX, y: L.surfaceY - 205 * sc };
     const hooks = [start, end];
-    const wires: string[] = [];
-    const bulbs: { x: number; y: number; a: number; d: number; dur: number }[] = [];
-    const strand = (pt: (t: number) => [number, number], len: number) => {
+    const wires: { d: string; long: boolean }[] = [];
+    const bulbs: { x: number; y: number; a: number; d: number; dur: number; long: boolean }[] = [];
+    const strand = (pt: (t: number) => [number, number], len: number, long = false) => {
       const n = Math.max(12, Math.floor(len / 5));
       for (const phase of [0, Math.PI]) {
         let d = "";
@@ -111,13 +112,13 @@ export function FairyLights({ L }: { L: Layout }) {
           const [x, y] = pt(i / n);
           d += `${i ? "L" : "M"}${x.toFixed(1)} ${(y + Math.sin(i * 0.9 + phase) * 1.3 * sc).toFixed(1)} `;
         }
-        wires.push(d);
+        wires.push({ d, long });
       }
       const count = Math.floor(len / (25 * sc));
       for (let i = 1; i < count; i++) {
         const [x, y] = pt(i / count);
         const k = bulbs.length;
-        bulbs.push({ x, y, a: Math.sin(k * 2.7) * 38, d: -((k * 0.23) % 3.4), dur: 2.4 + (k % 5) * 0.35 });
+        bulbs.push({ x, y, a: Math.sin(k * 2.7) * 38, d: -((k * 0.23) % 3.4), dur: 2.4 + (k % 5) * 0.35, long });
       }
     };
     for (let h = 0; h < hooks.length - 1; h++) {
@@ -125,7 +126,7 @@ export function FairyLights({ L }: { L: Layout }) {
       const b = hooks[h + 1];
       const sag = Math.min(110 * sc, 26 + Math.abs(b.x - a.x) * 0.09);
       const mid = { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + sag };
-      strand((t) => [(1 - t) ** 2 * a.x + 2 * (1 - t) * t * mid.x + t * t * b.x, (1 - t) ** 2 * a.y + 2 * (1 - t) * t * mid.y + t * t * b.y], Math.hypot(b.x - a.x, b.y - a.y) + sag);
+      strand((t) => [(1 - t) ** 2 * a.x + 2 * (1 - t) * t * mid.x + t * t * b.x, (1 - t) ** 2 * a.y + 2 * (1 - t) * t * mid.y + t * t * b.y], Math.hypot(b.x - a.x, b.y - a.y) + sag, true);
     }
     // around the fir
     for (const [y, w] of [
@@ -154,14 +155,24 @@ export function FairyLights({ L }: { L: Layout }) {
           <stop offset="1" stopColor="#ffa726" />
         </radialGradient>
       </defs>
-      {wires.map((d, i) => (
-        <path key={i} d={d} fill="none" stroke="#2f3b33" strokeWidth={0.9 * sc} opacity="0.85" />
-      ))}
-      {bulbs.map((b, i) => (
-        <g key={i} transform={`translate(${b.x} ${b.y}) rotate(${b.a})`}>
+      {gap && (
+        <mask id="fl-behind" maskUnits="userSpaceOnUse" x={0} y={0} width={L.W} height={L.H}>
+          <rect width={L.W} height={L.H} fill="#fff" />
+          <rect x={gap[0] - 4} width={gap[1] - gap[0] + 8} height={L.H} fill="#000" />
+        </mask>
+      )}
+      {[true, false].map((long) => (
+        <g key={String(long)} data-strand={long ? "long" : "fir"} mask={long && gap ? "url(#fl-behind)" : undefined}>
+          {wires.filter((w) => w.long === long).map((w, i) => (
+            <path key={i} d={w.d} fill="none" stroke="#2f3b33" strokeWidth={0.9 * sc} opacity="0.85" />
+          ))}
+          {bulbs.filter((b) => b.long === long).map((b, i) => (
+            <g key={i} transform={`translate(${b.x} ${b.y}) rotate(${b.a})`}>
           <circle className="wt-glow" cy={6 * sc} r={17 * sc} fill="url(#fl-glow)" style={{ animationDelay: `${b.d}s`, animationDuration: `${b.dur}s` }} />
           <rect x={-1.5 * sc} y={-0.5} width={3 * sc} height={3.4 * sc} rx={sc} fill="#3c4a40" />
           <path d={`M0 ${2.6 * sc} C${3.6 * sc} ${4 * sc} ${3.2 * sc} ${9 * sc} 0 ${11 * sc} C${-3.2 * sc} ${9 * sc} ${-3.6 * sc} ${4 * sc} 0 ${2.6 * sc}Z`} fill="url(#fl-bulb)" />
+            </g>
+          ))}
         </g>
       ))}
     </svg>

@@ -60,9 +60,9 @@ body {
 
 /* Vibe cards on Home: little illustrated scenes. Resting: a slight sway. Hovered or selected: the arrival plays once (the resting picture is the finished one). */
 .vs { transform-box: fill-box; transform-origin: 50% 50%; }
-.vs-coat { animation: vs-sway 5s ease-in-out infinite; transform-origin: 50% 0%; }
-.vs-idle-sway { animation: vs-swayc 4.6s ease-in-out infinite; transform-origin: 50% 100%; }
-.vs-idle-bob { animation: vs-bob 3.4s ease-in-out infinite; }
+.vs-coat { animation: vs-sway 3.2s ease-in-out infinite; transform-origin: 50% 0%; }
+.vs-idle-sway { animation: vs-swayc 3s ease-in-out infinite; transform-origin: 50% 100%; }
+.vs-idle-bob { animation: vs-bob 2.4s ease-in-out infinite; }
 .vs-tile:hover .vs-idle-sway, .vs-tile[aria-pressed="true"] .vs-idle-sway,
 .vs-tile:hover .vs-idle-bob, .vs-tile[aria-pressed="true"] .vs-idle-bob { animation: none; }
 .vs-tile:hover .vs-p1,
@@ -73,10 +73,12 @@ body {
 .vs-tile[aria-pressed="true"] .vs-p3 { animation: vs-p3 7s ease-in-out 1 both; }
 .vs-tile:hover .vs-lid,
 .vs-tile[aria-pressed="true"] .vs-lid { animation: vs-lid 7s ease-in-out 1 both; transform-origin: 50% 0%; }
+.vs-tile:hover .vs-case,
+.vs-tile[aria-pressed="true"] .vs-case { animation: vs-case 7s ease-in-out 1 both; transform-origin: 50% 92.5%; }
 .vs-tile:hover .vs-shoeA,
-.vs-tile[aria-pressed="true"] .vs-shoeA { animation: vs-shoeA 7s ease-in-out 1 both; }
+.vs-tile[aria-pressed="true"] .vs-shoeA { animation: vs-shoeA 7s linear 1 both; }
 .vs-tile:hover .vs-shoeB,
-.vs-tile[aria-pressed="true"] .vs-shoeB { animation: vs-shoeB 7s ease-in-out 1 both; }
+.vs-tile[aria-pressed="true"] .vs-shoeB { animation: vs-shoeB 7s linear 1 both; }
 .vs-tile:hover .vs-suit,
 .vs-tile[aria-pressed="true"] .vs-suit { animation: vs-suit 7s linear 1 both; transform-origin: 50% 100%; }
 .vs-tile:hover .vs-gown,
@@ -97,8 +99,8 @@ body {
 .vs-tile[aria-pressed="true"] .vs-tw3 { animation: vs-tw3 7s ease-in-out 1 both; }
 .vs-hbig, .vs-hsm, .vs-spark, .vs-tw1, .vs-tw2, .vs-tw3 { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .vs, .vs-tile .vs { animation: none !important; } }
-@keyframes vs-swayc { 0%,100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }
-@keyframes vs-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes vs-swayc { 0%,100% { transform: rotate(-4.5deg); } 50% { transform: rotate(4.5deg); } }
+@keyframes vs-bob { 0%,100% { transform: translateY(1px); } 50% { transform: translateY(-6px); } }
 
 @keyframes vs-fade {
   0% { opacity:0 }
@@ -158,38 +160,58 @@ body {
   100% { transform:scaleY(1) }
 }
 
+/* the briefcase picture has no flap to close: it gives a small bounce as the papers land */
+@keyframes vs-case {
+  0%, 46% { transform:translateY(0) scale(1) }
+  50% { transform:translateY(0) scale(1.05,.93) }
+  56% { transform:translateY(-4px) scale(.98,1.03) }
+  62% { transform:translateY(0) scale(1.03,.97) }
+  66%, 100% { transform:translateY(0) scale(1) }
+}
+
+/* the shoes walk in from the right, one step each in turn */
 @keyframes vs-shoeA {
-  0% { transform:translate(120px,0) }
-  6% { transform:translate(120px,0) rotate(0deg) }
-  8.5% { transform:translate(100px,-9px) rotate(9deg) }
-  11% { transform:translate(80px,0) rotate(-2deg) }
-  11.6% { transform:translate(80px,0) rotate(0deg) }
-  16% { transform:translate(80px,0) rotate(0deg) }
-  18.5% { transform:translate(60px,-9px) rotate(9deg) }
-  21% { transform:translate(40px,0) rotate(-2deg) }
-  21.6% { transform:translate(40px,0) rotate(0deg) }
-  26% { transform:translate(40px,0) rotate(0deg) }
-  28.5% { transform:translate(20px,-9px) rotate(9deg) }
-  31% { transform:translate(0px,0) rotate(-2deg) }
-  31.6% { transform:translate(0px,0) rotate(0deg) }
-  100% { transform:translate(0,0) }
+  0% { transform:translate(120px,0) rotate(0deg) }
+  1.15% { transform:translate(117.0px,-5px) rotate(-16deg) }
+  2.53% { transform:translate(109.0px,-8px) rotate(-4deg) }
+  3.77% { transform:translate(102.0px,-3px) rotate(12deg) }
+  4.6% { transform:translate(100.0px,0px) rotate(0deg) }
+  9.2% { transform:translate(100.0px,0px) rotate(0deg) }
+  10.35% { transform:translate(94.0px,-5px) rotate(-16deg) }
+  11.73% { transform:translate(78.0px,-8px) rotate(-4deg) }
+  12.97% { transform:translate(64.0px,-3px) rotate(12deg) }
+  13.8% { transform:translate(60.0px,0px) rotate(0deg) }
+  18.4% { transform:translate(60.0px,0px) rotate(0deg) }
+  19.55% { transform:translate(54.0px,-5px) rotate(-16deg) }
+  20.93% { transform:translate(38.0px,-8px) rotate(-4deg) }
+  22.17% { transform:translate(24.0px,-3px) rotate(12deg) }
+  23% { transform:translate(20.0px,0px) rotate(0deg) }
+  27.6% { transform:translate(20.0px,0px) rotate(0deg) }
+  28.75% { transform:translate(17.0px,-5px) rotate(-16deg) }
+  30.13% { transform:translate(9.0px,-8px) rotate(-4deg) }
+  31.37% { transform:translate(2.0px,-3px) rotate(12deg) }
+  32.2% { transform:translate(0.0px,0px) rotate(0deg) }
+  100% { transform:translate(0,0) rotate(0deg) }
 }
 
 @keyframes vs-shoeB {
-  0% { transform:translate(120px,0) }
-  11% { transform:translate(120px,0) rotate(0deg) }
-  13.5% { transform:translate(100px,-9px) rotate(9deg) }
-  16% { transform:translate(80px,0) rotate(-2deg) }
-  16.6% { transform:translate(80px,0) rotate(0deg) }
-  21% { transform:translate(80px,0) rotate(0deg) }
-  23.5% { transform:translate(60px,-9px) rotate(9deg) }
-  26% { transform:translate(40px,0) rotate(-2deg) }
-  26.6% { transform:translate(40px,0) rotate(0deg) }
-  31% { transform:translate(40px,0) rotate(0deg) }
-  33.5% { transform:translate(20px,-9px) rotate(9deg) }
-  36% { transform:translate(0px,0) rotate(-2deg) }
-  36.6% { transform:translate(0px,0) rotate(0deg) }
-  100% { transform:translate(0,0) }
+  0% { transform:translate(120px,0) rotate(0deg) }
+  4.6% { transform:translate(120.0px,0px) rotate(0deg) }
+  5.75% { transform:translate(114.0px,-5px) rotate(-16deg) }
+  7.13% { transform:translate(98.0px,-8px) rotate(-4deg) }
+  8.37% { transform:translate(84.0px,-3px) rotate(12deg) }
+  9.2% { transform:translate(80.0px,0px) rotate(0deg) }
+  13.8% { transform:translate(80.0px,0px) rotate(0deg) }
+  14.95% { transform:translate(74.0px,-5px) rotate(-16deg) }
+  16.33% { transform:translate(58.0px,-8px) rotate(-4deg) }
+  17.57% { transform:translate(44.0px,-3px) rotate(12deg) }
+  18.4% { transform:translate(40.0px,0px) rotate(0deg) }
+  23% { transform:translate(40.0px,0px) rotate(0deg) }
+  24.15% { transform:translate(34.0px,-5px) rotate(-16deg) }
+  25.53% { transform:translate(18.0px,-8px) rotate(-4deg) }
+  26.77% { transform:translate(4.0px,-3px) rotate(12deg) }
+  27.6% { transform:translate(0.0px,0px) rotate(0deg) }
+  100% { transform:translate(0,0) rotate(0deg) }
 }
 
 @keyframes vs-suit {
@@ -306,9 +328,9 @@ body {
 }
 
 @keyframes vs-sway {
-  0% { transform:rotate(-1.6deg) }
-  50% { transform:rotate(1.6deg) }
-  100% { transform:rotate(-1.6deg) }
+  0% { transform:rotate(-5deg) }
+  50% { transform:rotate(5deg) }
+  100% { transform:rotate(-5deg) }
 }
 
 /* ---------- themes ---------- */

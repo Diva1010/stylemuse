@@ -11,6 +11,29 @@ const HINT_KEY = "stylemuse.winterhint";
 /** Presses on these always belong to the page, never to the snow. */
 const PAGE_CONTROLS = "button,a,input,select,textarea,label,summary,nav,[role=button],[role=dialog],.card,article";
 
+/** Where the page's content sits, left and right. It changes with the window and from page to page. */
+function usePageColumn(): [number, number] | null {
+  const [column, setColumn] = useState<[number, number] | null>(null);
+  useEffect(() => {
+    const measure = () => {
+      const rects = [...document.querySelectorAll(".app-shell > *")]
+        .filter((el) => getComputedStyle(el).position !== "fixed")
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+      if (!rects.length) return;
+      const next: [number, number] = [Math.round(Math.min(...rects.map((r) => r.left))), Math.round(Math.max(...rects.map((r) => r.right)))];
+      // Home's sections are narrower than the frame around them: use them where there are any
+      const inner = [...document.querySelectorAll(".app-shell > section")].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+      if (inner.length) next.splice(0, 2, Math.round(inner[0].left), Math.round(inner[0].right));
+      setColumn((was) => (was && was[0] === next[0] && was[1] === next[1] ? was : next));
+    };
+    measure();
+    const timer = setInterval(measure, 400);
+    return () => clearInterval(timer);
+  }, []);
+  return column;
+}
+
 /** Winter: deep snow, a tall lamp post, fairy lights, someone bundled up under the lamp, and snowballs to roll, stack and throw. */
 export function WinterScene({ lens }: { lens: Lens }) {
   // "whose fashion" picks who stands under the lamp (everything / neutral: the woman)
@@ -23,6 +46,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
   const layout = useRef(L);
   layout.current = L;
   const [birdAway, setBirdAway] = useState(false);
+  const column = usePageColumn();
   const [look, setLook] = useState<Look | null>(null);
   /** The drawn person only stands in if a picture will not load. */
   const [drawn, setDrawn] = useState(false);
@@ -183,7 +207,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
       <div className="pointer-events-none fixed inset-0 z-0" aria-hidden>
         <Fir x={L.treeX} ground={L.surfaceY + 6 * L.sc} sc={L.sc} />
         <canvas ref={back} className="absolute left-0 top-0" />
-        <FairyLights L={L} />
+        <FairyLights L={L} gap={column} />
         <LampPost L={L} />
         <Robin L={L} away={birdAway} />
       </div>
