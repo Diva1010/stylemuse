@@ -1,16 +1,17 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Look } from "../wear";
-import { bodyUrl, clampTilt, FEET, FRAMES, gazeFrame, HEAD_BOX, headUrl, hitsPicture, MOUTH, NECK, outfitFor, outfitUrls, type Frame } from "./art";
+import { bodyUrl, clampTilt, FEET, frameFor, FRAMES, gazeFrame, HEAD_BOX, headUrl, hitsPicture, MOUTH, NECK, outfitFor, outfitUrls, posesFor, type Frame } from "./art";
 import type { CharacterHandle, CharacterProps } from "./Character";
 import { SnowStuck, Whirl } from "./CharacterFx";
 
 /**
  * The person as pictures: a head layer behind a body layer. They breathe, sway, blink, follow the pointer with their eyes,
- * tilt their head, twirl into a new outfit, and flinch, shake and sometimes throw one back when a snowball hits.
+ * tilt their head, smile, wave, sip something warm, twirl into a new outfit, laugh, and flinch, shake and sometimes throw
+ * one back when a snowball hits.
  */
-type Act = "idle" | "tilt" | "glance" | "change" | "cheer" | "shocked" | "shake" | "throw";
-const LENGTH: Record<Act, number> = { idle: 3.2, tilt: 2.4, glance: 2.6, change: 1.1, cheer: 2.2, shocked: 0.8, shake: 1.4, throw: 1.3 };
-const IDLE_ACTS: Act[] = ["tilt", "glance", "tilt", "idle"];
+type Act = "idle" | "tilt" | "glance" | "smile" | "wave" | "sip" | "laugh" | "change" | "cheer" | "shocked" | "shake" | "throw";
+const LENGTH: Record<Act, number> = { idle: 3.2, tilt: 2.4, glance: 2.6, smile: 1.6, wave: 2, sip: 2.8, laugh: 1.6, change: 1.1, cheer: 2.2, shocked: 0.8, shake: 1.4, throw: 1.3 };
+const IDLE_ACTS: Act[] = ["tilt", "glance", "wave", "sip", "smile", "idle"];
 
 const loaded = new Map<string, Promise<void>>();
 /** Fetch and decode once, so swapping frames never flickers. */
@@ -31,7 +32,7 @@ export function preload(url: string): Promise<void> {
   return p;
 }
 
-/** One whole outfit: the four head frames (one showing) behind the body. */
+/** One whole outfit: the head frames (one showing) behind the body poses (one showing). */
 function Layers({ look, reg }: { look: Look | null; reg?: (k: string) => (n: SVGElement | null) => void }) {
   const o = outfitFor(look);
   return (
@@ -44,7 +45,9 @@ function Layers({ look, reg }: { look: Look | null; reg?: (k: string) => (n: SVG
         </g>
       </g>
       <g ref={reg?.("torso")}>
-        <image href={bodyUrl(o.body)} x="0" y="0" width="200" height="340" data-body={o.body} />
+        {posesFor(o.body).map((p) => (
+          <image key={p} ref={reg?.(`p-${p}`)} href={bodyUrl(o.body, p)} opacity={p === "idle" ? 1 : 0} x="0" y="0" width="200" height="340" data-body={o.body} data-pose={p} />
+        ))}
       </g>
     </>
   );
@@ -75,7 +78,7 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       const id = ++st.current.id;
       setSnow((s) => [...s.slice(-5), { id, x, y }]);
       setTimeout(() => setSnow((s) => s.filter((o) => o.id !== id)), 5200);
-      start("shocked", ["shake", ...(Math.random() < 0.65 ? (["throw"] as Act[]) : [])]);
+      start("shocked", ["shake", ...(Math.random() < 0.65 ? (["throw", "laugh"] as Act[]) : [])]);
     },
     cheer() {
       start("cheer");
@@ -84,7 +87,7 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       const id = ++st.current.id;
       setWhirl(id);
       setTimeout(() => setWhirl((w) => (w === id ? 0 : w)), 1500);
-      start("change");
+      start("change", ["smile"]);
     },
   }));
 
@@ -144,7 +147,6 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       let hop = 0;
       let dx = 0;
       let sx = 1; // squeezed sideways to look like a turn on the spot
-      let shut = false;
       if (s.act === "tilt") tilt = Math.sin(k * Math.PI) * 3;
       else if (s.act === "change") {
         sx = Math.cos(k * Math.PI * 6);
@@ -155,11 +157,9 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       } else if (s.act === "shocked") {
         lean = -5 * (1 - k);
         tilt = Math.sin(t * 34) * 3;
-        shut = true;
       } else if (s.act === "shake") {
         dx = Math.sin(t * 30) * 3 * (1 - k);
         tilt = Math.sin(t * 22) * 3 * (1 - k);
-        shut = k < 0.6;
       } else if (s.act === "throw") {
         // lean back, then snap forward and let fly
         lean = k < 0.55 ? 6 * (k / 0.55) : -6 * (1 - (k - 0.55) / 0.45);
@@ -173,8 +173,12 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
       s.blink -= dt;
       if (s.blink < -0.13) s.blink = 1.6 + Math.random() * 3.4;
       s.gaze = s.pointer === null ? (s.act === "glance" && k > 0.2 && k < 0.8 ? s.glance : "idle") : gazeFrame(s.pointer, s.gaze);
-      const frame: Frame = shut || s.blink < 0 ? "blink" : s.gaze;
+      const frame = frameFor(s.act, k, s.blink < 0, s.gaze);
       for (const f of FRAMES) set(`f-${f}`, "opacity", f === frame ? 1 : 0);
+      // only outfits that have the picture can take the pose
+      const pose = (s.act === "wave" || s.act === "sip") && el.current[`p-${s.act}`] ? s.act : "idle";
+      for (const p of ["idle", "wave", "sip"]) set(`p-${p}`, "opacity", p === pose ? 1 : 0);
+      set("head", "opacity", pose === "sip" ? 0 : 1);
 
       set("head", "transform", `rotate(${clampTilt(tilt + (s.pointer === null ? 0 : Math.max(-1, Math.min(1, s.pointer / 300)))).toFixed(2)} ${NECK.x} ${NECK.y})`);
       // breathing lifts the chest a touch; the head rides with the neck so the joint stays shut

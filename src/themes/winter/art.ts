@@ -2,28 +2,37 @@
 // public/art/: a head layer drawn behind and a body layer drawn in front, on one shared layout.
 import type { Look } from "../wear";
 
-export type Body = "winter" | "casual";
+export type Body = "winter" | Look;
 export type Hat = "beanie" | "bare";
-export const FRAMES = ["idle", "blink", "look-left", "look-right"] as const;
+export const FRAMES = ["idle", "blink", "look-left", "look-right", "smile", "laugh", "hit"] as const;
 export type Frame = (typeof FRAMES)[number];
+export type Pose = "idle" | "wave" | "sip";
 
-/** Looks with a body picture of their own. Add one here once its picture exists. */
-const BODIES: Partial<Record<Look, Body>> = { casual: "casual" };
-
-/** No look is the everyday winter outfit. A look without a picture yet wears the casual one, never the drawn character. */
+/** No look is the everyday winter outfit, with the beanie. */
 export function outfitFor(look: Look | null): { body: Body; hat: Hat } {
-  if (!look) return { body: "winter", hat: "beanie" };
-  return { body: BODIES[look] ?? "casual", hat: "bare" };
+  return look ? { body: look, hat: "bare" } : { body: "winter", hat: "beanie" };
+}
+
+/** The cup is only pictured with the winter clothes. It is a whole picture: no head is drawn with it. */
+export const posesFor = (body: Body): Pose[] => (body === "winter" ? ["idle", "wave", "sip"] : ["idle", "wave"]);
+
+/** Which head to show: what just happened to them comes first, then blinking, then where the pointer is. */
+export function frameFor(act: string, k: number, blinking: boolean, gaze: Frame): Frame {
+  if (act === "shocked") return "hit";
+  if (act === "shake" && k < 0.6) return "blink";
+  if (act === "cheer" || act === "laugh") return "laugh";
+  if (act === "smile" || (act === "tilt" && k > 0.2 && k < 0.8)) return "smile";
+  return blinking ? "blink" : gaze;
 }
 
 // only one picture person so far; every profile gets them
 const ROOT = "art/character/woman";
-export const bodyUrl = (body: Body, base = import.meta.env.BASE_URL) => `${base}${ROOT}/body/${body}/idle.webp`;
+export const bodyUrl = (body: Body, pose: Pose = "idle", base = import.meta.env.BASE_URL) => `${base}${ROOT}/body/${body}/${pose}.webp`;
 export const headUrl = (hat: Hat, frame: Frame, base = import.meta.env.BASE_URL) => `${base}${ROOT}/head/${hat}/${frame}.webp`;
 
 export function outfitUrls(look: Look | null, base = import.meta.env.BASE_URL): string[] {
   const o = outfitFor(look);
-  return [bodyUrl(o.body, base), ...FRAMES.map((f) => headUrl(o.hat, f, base))];
+  return [...posesFor(o.body).map((p) => bodyUrl(o.body, p, base)), ...FRAMES.map((f) => headUrl(o.hat, f, base))];
 }
 
 // Layout in the person's own 200 x 340 drawing space (the body picture is 600 x 1020).

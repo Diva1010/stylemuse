@@ -1,13 +1,30 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clampTilt, gazeFrame, hitsPicture, MAX_TILT, outfitFor, outfitUrls } from "./art";
+import { clampTilt, frameFor, gazeFrame, hitsPicture, MAX_TILT, outfitFor, outfitUrls, posesFor } from "./art";
 
 const LOOKS = [null, "work", "casual", "suit", "dress", "luxury"] as const;
 
 describe("the picture person", () => {
-  it("wears winter clothes and the beanie by default, and casual for looks with no picture yet", () => {
+  it("wears winter clothes and the beanie by default, and each look its own body without it", () => {
     expect(outfitFor(null)).toEqual({ body: "winter", hat: "beanie" });
-    for (const look of LOOKS.slice(1)) expect(outfitFor(look)).toEqual({ body: "casual", hat: "bare" });
+    for (const look of LOOKS.slice(1)) expect(outfitFor(look)).toEqual({ body: look, hat: "bare" });
+  });
+
+  it("only sips in winter clothes", () => {
+    expect(posesFor("winter")).toContain("sip");
+    for (const look of LOOKS.slice(1)) expect(posesFor(look!)).toEqual(["idle", "wave"]);
+  });
+
+  it("picks the head for what is happening", () => {
+    expect(frameFor("shocked", 0.5, true, "look-left")).toBe("hit");
+    expect(frameFor("shake", 0.2, false, "idle")).toBe("blink");
+    expect(frameFor("shake", 0.8, false, "idle")).toBe("idle");
+    expect(frameFor("cheer", 0.5, true, "idle")).toBe("laugh");
+    expect(frameFor("laugh", 0.5, false, "look-right")).toBe("laugh");
+    expect(frameFor("smile", 0.5, false, "look-right")).toBe("smile");
+    expect(frameFor("tilt", 0.5, false, "idle")).toBe("smile");
+    expect(frameFor("idle", 0.5, true, "look-left")).toBe("blink");
+    expect(frameFor("idle", 0.5, false, "look-left")).toBe("look-left");
   });
 
   it("only asks for pictures that exist, within their size limits", () => {

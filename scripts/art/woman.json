@@ -1,329 +1,206 @@
 {
-  "note": "Coordinates are in source-picture pixels (1728x2304). A neck line runs left to right along the jaw and the top of the collar: above it belongs to the head, below it to the body. The bare head takes its hair and neck from the casual picture (nothing covers them there). Other frames are the idle head with only the eyes swapped, so nothing else can jump; look-right mirrors the eyes of look-left.",
+  "note": "Coordinates are in source-picture pixels (1728x2304). A neck line runs left to right along the chin: the head layer is what is above it in a head frame, the body layer is what is below it in a body picture (so each body keeps its own neck, collar and hanging hair). 'keep' is an area above the line that stays in the body; 'whole' keeps the entire picture (the cup is held up in front of the face, so no head is drawn with it). Every head frame is a whole head; nothing is patched. 'clear' is an area where background grey that the cut-out left behind (inside the bag handles) is removed.",
   "out": "public/art/character/woman",
   "frame": {
     "left": 234.5,
     "top": 80,
     "width": 1259
   },
-  "neckPivot": [
-    865,
-    605
-  ],
+  "neckPivot": [865, 605],
   "heads": {
     "bare/idle": {
-      "source": "body-casual-idle",
-      "line": "casual",
-      "neck": true
+      "source": "winter-idle",
+      "line": "scarf"
     },
     "bare/blink": {
-      "source": "body-casual-idle",
-      "line": "casual",
-      "neck": true,
-      "eyes": "head-blink"
+      "source": "head-blink",
+      "line": "scarf"
     },
     "bare/look-left": {
-      "source": "body-casual-idle",
-      "line": "casual",
-      "neck": true,
-      "eyes": "head-look-left"
+      "source": "head-look-left",
+      "line": "scarf"
     },
     "bare/look-right": {
-      "source": "body-casual-idle",
-      "line": "casual",
-      "neck": true,
-      "eyes": "head-look-left",
-      "mirror": true
+      "source": "head-bare-look-right",
+      "line": "scarf"
+    },
+    "bare/smile": {
+      "source": "head-bare-smile",
+      "line": "scarf"
+    },
+    "bare/laugh": {
+      "source": "head-bare-laugh",
+      "line": "scarf"
+    },
+    "bare/hit": {
+      "source": "head-bare-hit",
+      "line": "scarf"
     },
     "beanie/idle": {
       "source": "head-beanie-idle",
-      "line": "winter"
+      "line": "scarf"
     },
     "beanie/blink": {
-      "source": "head-beanie-idle",
-      "line": "winter",
-      "eyes": "head-blink"
+      "source": "head-beanie-blink",
+      "line": "scarf"
     },
     "beanie/look-left": {
-      "source": "head-beanie-idle",
-      "line": "winter",
-      "eyes": "head-look-left"
+      "source": "head-beanie-look-left",
+      "line": "scarf"
     },
     "beanie/look-right": {
-      "source": "head-beanie-idle",
-      "line": "winter",
-      "eyes": "head-look-left",
-      "mirror": true
+      "source": "head-beanie-look-right",
+      "line": "scarf"
+    },
+    "beanie/smile": {
+      "source": "head-beanie-smile",
+      "line": "scarf"
+    },
+    "beanie/laugh": {
+      "source": "head-beanie-laugh",
+      "line": "scarf"
+    },
+    "beanie/hit": {
+      "source": "head-beanie-hit",
+      "line": "scarf"
     }
   },
   "bodies": {
     "winter/idle": {
       "source": "winter-idle",
-      "line": "winter"
+      "line": "scarf"
+    },
+    "winter/wave": {
+      "source": "body-winter-wave",
+      "line": "scarf",
+      "keep": [
+        [300, 540],
+        [506, 540],
+        [506, 610],
+        [300, 610]
+      ]
     },
     "casual/idle": {
       "source": "body-casual-idle",
-      "line": "casual"
+      "line": "open"
+    },
+    "casual/wave": {
+      "source": "body-casual-wave",
+      "line": "open",
+      "keep": [
+        [300, 560],
+        [506, 560],
+        [506, 610],
+        [300, 610]
+      ]
+    },
+    "work/idle": {
+      "source": "body-work-idle",
+      "line": "open"
+    },
+    "work/wave": {
+      "source": "body-work-wave",
+      "line": "open",
+      "keep": [
+        [1208, 560],
+        [1450, 560],
+        [1450, 610],
+        [1208, 610]
+      ]
+    },
+    "suit/idle": {
+      "source": "body-suit-idle",
+      "line": "open"
+    },
+    "suit/wave": {
+      "source": "body-suit-wave",
+      "line": "open",
+      "keep": [
+        [300, 560],
+        [506, 560],
+        [506, 610],
+        [300, 610]
+      ]
+    },
+    "dress/idle": {
+      "source": "body-dress-idle",
+      "line": "open"
+    },
+    "dress/wave": {
+      "source": "body-dress-wave",
+      "line": "open",
+      "keep": [
+        [300, 560],
+        [506, 560],
+        [506, 610],
+        [300, 610]
+      ]
+    },
+    "luxury/idle": {
+      "source": "body-luxury-idle",
+      "line": "open",
+      "clear": [
+        [540, 1080],
+        [695, 1080],
+        [695, 1185],
+        [540, 1185]
+      ]
+    },
+    "luxury/wave": {
+      "source": "body-luxury-wave",
+      "line": "open",
+      "keep": [
+        [1208, 560],
+        [1450, 560],
+        [1450, 610],
+        [1208, 610]
+      ],
+      "clear": [
+        [540, 1080],
+        [695, 1080],
+        [695, 1185],
+        [540, 1185]
+      ]
+    },
+    "winter/sip": {
+      "source": "head-beanie-sip",
+      "whole": true
     }
   },
   "lines": {
-    "winter": [
-      [
-        0,
-        600
-      ],
-      [
-        700,
-        598
-      ],
-      [
-        731,
-        590
-      ],
-      [
-        744,
-        570
-      ],
-      [
-        765,
-        568
-      ],
-      [
-        786,
-        586
-      ],
-      [
-        815,
-        600
-      ],
-      [
-        865,
-        607
-      ],
-      [
-        900,
-        602
-      ],
-      [
-        935,
-        586
-      ],
-      [
-        962,
-        562
-      ],
-      [
-        985,
-        560
-      ],
-      [
-        1005,
-        585
-      ],
-      [
-        1030,
-        596
-      ],
-      [
-        1728,
-        600
-      ]
+    "scarf": [
+      [0, 600],
+      [700, 598],
+      [731, 590],
+      [744, 570],
+      [765, 568],
+      [786, 586],
+      [815, 600],
+      [865, 607],
+      [900, 602],
+      [935, 586],
+      [962, 562],
+      [985, 560],
+      [1005, 585],
+      [1030, 596],
+      [1728, 600]
     ],
-    "casual": [
-      [
-        0,
-        640
-      ],
-      [
-        788,
-        640
-      ],
-      [
-        804,
-        588
-      ],
-      [
-        835,
-        601
-      ],
-      [
-        865,
-        606
-      ],
-      [
-        895,
-        601
-      ],
-      [
-        925,
-        587
-      ],
-      [
-        942,
-        640
-      ],
-      [
-        1728,
-        640
-      ]
+    "open": [
+      [0, 600],
+      [715, 600],
+      [745, 548],
+      [766, 544],
+      [783, 564],
+      [804, 588],
+      [835, 601],
+      [865, 606],
+      [895, 601],
+      [925, 587],
+      [949, 564],
+      [966, 544],
+      [987, 548],
+      [1015, 600],
+      [1728, 600]
     ]
-  },
-  "neck": [
-    [
-      808,
-      570
-    ],
-    [
-      925,
-      570
-    ],
-    [
-      930,
-      668
-    ],
-    [
-      800,
-      668
-    ]
-  ],
-  "clothes": {
-    "winter": [
-      [
-        [
-          738,
-          586
-        ],
-        [
-          800,
-          600
-        ],
-        [
-          930,
-          595
-        ],
-        [
-          990,
-          572
-        ],
-        [
-          1022,
-          620
-        ],
-        [
-          1015,
-          700
-        ],
-        [
-          985,
-          800
-        ],
-        [
-          970,
-          1000
-        ],
-        [
-          760,
-          1000
-        ],
-        [
-          740,
-          760
-        ],
-        [
-          715,
-          660
-        ],
-        [
-          722,
-          610
-        ]
-      ],
-      [
-        [
-          585,
-          655
-        ],
-        [
-          640,
-          600
-        ],
-        [
-          705,
-          592
-        ],
-        [
-          745,
-          640
-        ],
-        [
-          760,
-          800
-        ],
-        [
-          700,
-          900
-        ],
-        [
-          590,
-          900
-        ],
-        [
-          600,
-          730
-        ]
-      ],
-      [
-        [
-          1010,
-          592
-        ],
-        [
-          1090,
-          600
-        ],
-        [
-          1150,
-          660
-        ],
-        [
-          1140,
-          700
-        ],
-        [
-          1110,
-          760
-        ],
-        [
-          1100,
-          900
-        ],
-        [
-          985,
-          900
-        ],
-        [
-          990,
-          700
-        ]
-      ]
-    ],
-    "casual": []
-  },
-  "eyes": {
-    "centres": [
-      [
-        788,
-        432
-      ],
-      [
-        940,
-        432
-      ]
-    ],
-    "radius": [
-      66,
-      56
-    ],
-    "feather": 14
   }
 }

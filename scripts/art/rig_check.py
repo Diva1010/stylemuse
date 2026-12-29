@@ -46,65 +46,96 @@ def under_jaw_gap(im, neck):
     return int((a < 200).sum())
 
 
+def on_body_canvas(cut_dir, source):
+    """The single source picture, scaled and placed like the layers."""
+    f = json.loads(Path("scripts/art/woman.json").read_text())["frame"]
+    s = 600 / f["width"]
+    src = Image.open(Path(cut_dir) / f"{source}.png").convert("RGBa")
+    ref = Image.new("RGBA", (600, 1020))
+    ref.paste(src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS).convert("RGBA"), (round(-f["left"] * s), round(-f["top"] * s)))
+    return ref
+
+
 def main(cut_dir, out_dir):
+    cfg = json.loads(Path("scripts/art/woman.json").read_text())
     rig = json.loads((ROOT / "rig.json").read_text())
     out = Path(out_dir)
-    cases = [("bare/idle", "winter"), ("bare/idle", "casual"), ("beanie/idle", "winter")]
-    wide = Image.new("RGB", (600 * 3, 1020 * len(cases)), (190, 186, 220))
-    close = Image.new("RGB", (480 * 3, 400 * len(cases)), (255, 0, 200))
-    for row, (head, look) in enumerate(cases):
-        neck = rig["looks"][look]["neck"]
-        for col, tilt in enumerate(TILTS):
-            im = compose(f"head/{head}.webp", f"body/{look}/idle.webp", rig, look, tilt)
-            wide.paste(im, (col * 600, row * 1020), im)
-            crop = im.crop((neck[0] - 60, neck[1] - 55, neck[0] + 60, neck[1] + 45)).resize((480, 400), Image.LANCZOS)
-            close.paste(crop, (col * 480, row * 400), crop)
-            print(f"{head:12s} on {look:7s} tilt {tilt:+d}: enclosed see-through px {holes(im, neck):4d} | under-jaw see-through px {under_jaw_gap(im, neck):4d}")
-            ImageDraw.Draw(close).text((col * 480 + 6, row * 400 + 6), f"{head} / {look} / {tilt:+d}", fill=(0, 0, 0))
-    wide.resize((900, 510 * len(cases)), Image.LANCZOS).save(out / "rig-wide.png")
-    close.save(out / "rig-neck.png")
+    bodies = [n for n, b in cfg["bodies"].items() if not b.get("whole")]
 
-    # does the two-layer picture match the single picture it came from?
-    for look, source in (("winter", "winter-idle"), ("casual", "body-casual-idle")):
-        im = np.array(compose("head/bare/idle.webp", f"body/{look}/idle.webp", rig, look, 0)).astype(float)
-        src = Image.open(Path(cut_dir) / f"{source}.png").convert("RGBa")
-        s = 600 / 1259
-        ref = Image.new("RGBA", (600, 1020))
-        ref.paste(src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS).convert("RGBA"), (round(-234.5 * s), round(-80 * s)))
-        ref = np.array(ref).astype(float)
+    print("== neck joint: see-through pixels (enclosed / under jaw), idle head at -3, 0, +3 degrees ==")
+    for hat in ("bare", "beanie"):
+        sheet = Image.new("RGB", (360 * 3, 300 * len(bodies)), (255, 0, 200))
+        for row, body in enumerate(bodies):
+            look = body.split("/")[0]
+            neck = rig["looks"][look]["neck"]
+            results = []
+            for col, tilt in enumerate(TILTS):
+                im = compose(f"head/{hat}/idle.webp", f"body/{body}.webp", rig, look, tilt)
+                results.append((holes(im, neck), under_jaw_gap(im, neck)))
+                crop = im.crop((neck[0] - 90, neck[1] - 80, neck[0] + 90, neck[1] + 70)).resize((360, 300), Image.LANCZOS)
+                sheet.paste(crop, (col * 360, row * 300), crop)
+                ImageDraw.Draw(sheet).text((col * 360 + 4, row * 300 + 4), f"{body} {hat} {tilt:+d}", fill=(0, 0, 0))
+            ok = "PASS" if not any(a or b for a, b in results) else "FAIL"
+            print(f"{ok}  {body:14s} {hat:6s} " + "  ".join(f"{a}/{b}" for a, b in results))
+        sheet.save(out / f"neck-{hat}.png")
+
+    print("== raised hand: opaque pixels of the source lost by the neck erase ==")
+    s = 600 / cfg["frame"]["width"]
+    left = cfg["frame"]["left"]
+    for body in bodies:
+        if not body.endswith("/wave"):
+            continue
+        look = body.split("/")[0]
+        ref = np.array(on_body_canvas(cut_dir, cfg["bodies"][body]["source"]))[..., 3]
+        got = np.array(load(f"body/{body}.webp"))[..., 3]
+        area = slice(round((1208 - left) * s), 600) if look in ("work", "luxury") else slice(0, round((505 - left) * s))
+        rows = slice(0, round(900 * s))
+        lost = int(((ref[rows, area] > 200) & (got[rows, area] < 100)).sum())
+        print(f"{'PASS' if lost <= 5 else 'FAIL'}  {body:14s} {lost} px lost")
+
+    print("== two layers against the single picture, neck area, straight ==")
+    for body in bodies:
+        look = body.split("/")[0]
+        hat = "beanie" if look == "winter" else "bare"
         nx, ny = rig["looks"][look]["neck"]
-        d = np.abs(im[..., :3] - ref[..., :3]).mean(axis=2)[ny - 30 : ny + 40, nx - 40 : nx + 40]
-        print(f"{look}: neck area differs from the original picture by {d.mean():.1f}/255 on average, {100 * (d > 30).mean():.1f}% of pixels clearly different")
-        diff = Image.fromarray(np.clip(np.abs(im - ref)[..., :3].mean(axis=2) * 4, 0, 255).astype(np.uint8))
-        diff.save(out / f"diff-{look}.png")
+        im = np.array(compose(f"head/{hat}/idle.webp", f"body/{body}.webp", rig, look, 0)).astype(float)
+        ref = np.array(on_body_canvas(cut_dir, cfg["bodies"][body]["source"])).astype(float)
+        d = np.abs(im - ref)[ny - 30 : ny + 40, nx - 40 : nx + 40, :3].mean(axis=2)
+        print(f"{body:14s} {hat:6s} average difference {d.mean():4.1f}/255, clearly different {100 * (d > 30).mean():4.1f}%")
 
-    # skin colour: the shared head comes from the winter pictures, the neck and arms from each body picture
-    def patch(n, box):
-        return np.array(Image.open(Path(cut_dir) / f"{n}.png").convert("RGB").crop(box)).reshape(-1, 3).mean(axis=0)
+    print("== head frames against the idle head, as seen on a body (jumps) ==")
+    for hat, look in (("bare", "casual"), ("beanie", "winter")):
+        def seen(n):
+            return np.array(compose(f"head/{n}.webp", f"body/{look}/idle.webp", rig, look, 0)).astype(float)[:420]
 
-    for label, box in (("chin", (840, 572, 890, 595)), ("left cheek", (740, 480, 780, 510)), ("forehead", (850, 300, 890, 320))):
-        a, b = patch("winter-idle", box), patch("body-casual-idle", box)
-        print(f"skin {label:10s} winter {a.round().astype(int)} casual {b.round().astype(int)} difference {np.abs(a - b).max():.0f}/255")
-    neck_skin = patch("body-casual-idle", (845, 640, 885, 670))
-    print("casual neck skin", neck_skin.round().astype(int), "vs head chin", patch("winter-idle", (840, 572, 890, 595)).round().astype(int))
+        base = seen(f"{hat}/idle")
+        face = np.zeros(base.shape[:2], bool)
+        face[90:250, 210:390] = True
+        for name in cfg["heads"]:
+            if not name.startswith(hat + "/") or name.endswith("/idle"):
+                continue
+            o = seen(name)
+            a, b = base[..., 3] > 128, o[..., 3] > 128
+            diff = 100 * (a ^ b).sum() / a.sum()
+            colour = np.abs(base - o)[..., :3][a & b & ~face].mean()
+            print(f"{'PASS' if diff < 2 else 'FAIL'}  {name:18s} outline {diff:.2f}%  colour outside the face {colour:.1f}/255")
 
-    # frame jumps: compare the head layers away from the eyes and mouth
-    def head_arr(n):
-        return np.array(load(f"head/{n}.webp")).astype(float)
+    def sheet(cells, cols, path, crop):
+        w, h = crop[2] - crop[0], crop[3] - crop[1]
+        im = Image.new("RGB", (w * cols, h * ((len(cells) + cols - 1) // cols)), (190, 186, 220))
+        for i, (label, c) in enumerate(cells):
+            c = c.crop(crop)
+            im.paste(c, ((i % cols) * w, (i // cols) * h), c)
+            ImageDraw.Draw(im).text(((i % cols) * w + 4, (i // cols) * h + 4), label, fill=(0, 0, 0))
+        im.save(path)
 
-    base = head_arr("bare/idle")
-    for other in ("bare/look-left", "bare/look-right", "bare/blink"):
-        o = head_arr(other)
-        a, b = base[..., 3] > 128, o[..., 3] > 128
-        face = np.zeros(a.shape, bool)
-        face[170:390, 150:330] = True
-        body_px = a & b & ~face
-        print(f"{other}: outline differs on {100 * (a ^ b).sum() / a.sum():.2f}% of the head; colour away from the face differs {np.abs(base - o)[..., :3][body_px].mean():.1f}/255")
-    names = [f"{h}/{f}" for h in ("bare", "beanie") for f in ("idle", "look-left", "look-right", "blink")]
-    frames = Image.new("RGB", (480 * 4, 1200), (190, 186, 220))
-    for i, n in enumerate(names):
-        frames.paste(load(f"head/{n}.webp"), ((i % 4) * 480, (i // 4) * 600), load(f"head/{n}.webp"))
-    frames.save(out / "heads.png")
+    frames = []
+    for hat, look in (("bare", "casual"), ("beanie", "winter")):
+        frames += [(n, compose(f"head/{n}.webp", f"body/{look}/idle.webp", rig, look, 0)) for n in cfg["heads"] if n.startswith(hat)]
+    sheet(frames, 7, out / "frames.png", (140, 20, 460, 420))
+    whole = [(n, compose(f"head/{'beanie' if n.startswith('winter') else 'bare'}/idle.webp", f"body/{n}.webp", rig, n.split("/")[0], 0)) for n in bodies]
+    whole.append(("winter/sip", load("body/winter/sip.webp")))
+    sheet(whole, 7, out / "bodies.png", (0, 0, 600, 1020))
 
 
 if __name__ == "__main__":

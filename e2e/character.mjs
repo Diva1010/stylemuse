@@ -45,10 +45,23 @@ async function visit(block) {
 const person = (page) =>
   page.evaluate(() => {
     const p = document.querySelector('[data-testid="person"]');
-    const bodies = p.querySelectorAll("image[data-body]");
+    const bodies = [...p.querySelectorAll('image[data-body][data-pose="idle"]')];
+    const pose = [...p.querySelectorAll("image[data-pose]")].filter((b) => b.getAttribute("opacity") === "1").at(-1)?.dataset.pose;
     const frames = [...p.querySelectorAll("image[data-frame]")].filter((f) => f.getAttribute("opacity") === "1");
-    return { art: p.dataset.art, body: bodies[bodies.length - 1]?.dataset.body, hat: frames.at(-1)?.dataset.hat, frame: frames.at(-1)?.dataset.frame, layers: bodies.length };
+    return { art: p.dataset.art, body: bodies[bodies.length - 1]?.dataset.body, hat: frames.at(-1)?.dataset.hat, frame: frames.at(-1)?.dataset.frame, layers: bodies.length, pose };
   });
+
+/** Sample until the person matches, or give up. */
+async function until(page, test, ms = 9000) {
+  for (let t = 0; t < ms; t += 50) {
+    if (test(await person(page))) return true;
+    await wait(50);
+  }
+  return false;
+}
+// the idle acts are picked at random: pin the dice to reach one of them
+const ACTS = ["tilt", "glance", "wave", "sip", "smile", "idle"];
+const pin = (page, act) => page.evaluate((v) => (Math.random = () => v), (ACTS.indexOf(act) + 0.5) / ACTS.length);
 
 const centre = (page, selector) =>
   page.$eval(selector, (e) => {
@@ -104,15 +117,24 @@ try {
     }
     assert.ok(worst > 0 && worst <= 3.001, `head tilt stays within 3 degrees (saw ${worst})`);
 
-    await drop(page, "weekend");
-    p = await person(page);
-    assert.deepEqual([p.art, p.body, p.hat, p.layers], ["picture", "casual", "bare", 1], "casual card changes the picture");
-    await shot(page, "casual");
-    for (const card of ["work", "date", "aes:Quiet Luxury"]) {
+    await page.evaluate(() => (window.__random = Math.random));
+    for (const act of ["wave", "sip", "smile"]) {
+      await pin(page, act);
+      assert.ok(await until(page, (q) => (act === "smile" ? q.frame === "smile" : q.pose === act)), `${act} shows`);
+      await shot(page, act);
+    }
+    await page.evaluate(() => (Math.random = window.__random));
+
+    for (const [card, looks] of [["weekend", ["casual"]], ["work", ["work"]], ["date", ["dress", "suit"]], ["aes:Quiet Luxury", ["luxury"]]]) {
       await drop(page, card);
       p = await person(page);
-      assert.deepEqual([p.art, p.body], ["picture", "casual"], `${card} shows the casual picture for now`);
+      assert.ok(p.art === "picture" && looks.includes(p.body) && p.hat === "bare" && p.layers === 1, `${card} puts on ${p.body}`);
+      await shot(page, p.body);
     }
+    await pin(page, "wave");
+    assert.ok(await until(page, (q) => q.pose === "wave"), "waves in another outfit");
+    await shot(page, "luxury-wave");
+    await pin(page, "idle");
 
     // a thrown snowball sticks
     const [px, py] = await centre(page, '[data-testid="person"]');
@@ -122,9 +144,14 @@ try {
     await page.mouse.move(px + 330, py - 40, { steps: 15 });
     await wait(150);
     for (let i = 1; i <= 5; i++) await page.mouse.move(px + 330 - i * 48, py - 40 - i * 5), await wait(12);
+    await page.evaluate(() => (Math.random = () => 0.1)); // so one gets thrown back, with a laugh
     await page.mouse.up();
+    assert.ok(await until(page, (q) => q.frame === "hit", 3000), "flinches when hit");
     await page.waitForSelector('[data-testid="person"] .wt-stuck', { timeout: 3000 });
     await shot(page, "hit");
+    assert.ok(await until(page, (q) => q.frame === "laugh", 6000), "laughs after throwing one back");
+    await shot(page, "laugh");
+    await page.evaluate(() => (Math.random = window.__random));
 
     await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Winter clothes")).click());
     await wait(1800);
@@ -132,7 +159,7 @@ try {
     assert.deepEqual([p.body, p.hat], ["winter", "beanie"], "goes back to winter clothes");
     assert.deepEqual(errors, [], "no page errors");
     await context.close();
-    console.log("ok  pictures: default, eyes, blink, tilt cap, drag, snowball, reset");
+    console.log("ok  pictures: default, eyes, blink, tilt cap, wave, sip, smile, each outfit, hit, laugh, reset");
   }
   {
     const { page, errors, context } = await visit(/art\/character\//);
