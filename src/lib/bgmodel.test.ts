@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { effectiveBgHost, hostEnv, setBgHostOverride } from "./bgmodel";
+import { BG_MODEL_HOST, effectiveBgHost, hostEnv, setBgHostOverride } from "./bgmodel";
 import { listStrategies, strategyName } from "./bgremoval";
 
 afterEach(() => setBgHostOverride(""));
 
 describe("model host", () => {
-  it("is empty (Hugging Face) until an https address is set, and always ends with a slash", () => {
-    expect(effectiveBgHost()).toBe("");
+  it("uses the built-in host unless Settings overrides it, and always ends with a slash", () => {
+    expect(BG_MODEL_HOST).toMatch(/^https:\/\/.+\/$/);
+    expect(effectiveBgHost()).toBe(BG_MODEL_HOST);
     setBgHostOverride("https://pub-1.r2.dev");
     expect(effectiveBgHost()).toBe("https://pub-1.r2.dev/");
     setBgHostOverride("https://pub-1.r2.dev/models/");
     expect(effectiveBgHost()).toBe("https://pub-1.r2.dev/models/");
   });
   it("ignores addresses that are not https", () => {
+    // an unusable override means Hugging Face, not a silent switch back to the built-in host
     setBgHostOverride("http://example.com");
     expect(effectiveBgHost()).toBe("");
     setBgHostOverride("pub-1.r2.dev");

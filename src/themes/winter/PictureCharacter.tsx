@@ -1,76 +1,100 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Look } from "../wear";
 import { bodyUrl, clampTilt, FEET, frameFor, FRAMES, gazeFrame, HEAD_BOX, headUrl, hitsPicture, MOUTH, NECK, outfitFor, outfitUrls, posesFor, type Frame } from "./art";
+import { Burst } from "./Burst";
 import type { CharacterHandle, CharacterProps } from "./Character";
-import { SnowStuck, Whirl } from "./CharacterFx";
+import { SnowStuck } from "./CharacterFx";
+import { burstCover, CHANGE_SECONDS, changeMotion, FADE_SECONDS, spring } from "./motion";
 
 /**
  * The person as pictures: a head layer behind a body layer. They breathe, sway, blink, follow the pointer with their eyes,
- * tilt their head, smile, wave, sip something warm, twirl into a new outfit, laugh, and flinch, shake and sometimes throw
+ * tilt their head, smile, wave, sip something warm, hop into a new outfit, laugh, and flinch, shake and sometimes throw
  * one back when a snowball hits.
+ *
+ * Every movement is one requestAnimationFrame loop that writes only `transform` and `opacity` straight to the elements:
+ * no layout work and no React updates while animating. With reduced motion only the pictures change.
  */
 type Act = "idle" | "tilt" | "glance" | "smile" | "wave" | "sip" | "laugh" | "change" | "cheer" | "shocked" | "shake" | "throw";
-const LENGTH: Record<Act, number> = { idle: 3.2, tilt: 2.4, glance: 2.6, smile: 1.6, wave: 2, sip: 2.8, laugh: 1.6, change: 1.1, cheer: 2.2, shocked: 0.8, shake: 1.4, throw: 1.3 };
+const LENGTH: Record<Act, number> = { idle: 3.2, tilt: 2.4, glance: 2.6, smile: 1.6, wave: 2, sip: 2.8, laugh: 1.6, change: CHANGE_SECONDS, cheer: 2.2, shocked: 0.8, shake: 1.4, throw: 1.3 };
 const IDLE_ACTS: Act[] = ["tilt", "glance", "wave", "sip", "smile", "idle"];
 
-const loaded = new Map<string, Promise<void>>();
-/** Fetch and decode once, so swapping frames never flickers. */
+const loaded = new Map<string, { ready: Promise<void>; img: HTMLImageElement }>();
+/** Fetch and decode once, and hold on to it, so a picture is ready to paint the moment it is shown. */
 export function preload(url: string): Promise<void> {
-  let p = loaded.get(url);
-  if (!p) {
-    p = new Promise<void>((done, fail) => {
-      const img = new Image();
-      img.onload = () => done();
-      img.onerror = () => {
-        loaded.delete(url);
-        fail(new Error(url));
-      };
-      img.src = url;
+  let entry = loaded.get(url);
+  if (!entry) {
+    const img = new Image();
+    img.src = url;
+    const ready = img.decode().catch((error) => {
+      loaded.delete(url);
+      throw error;
     });
-    loaded.set(url, p);
+    loaded.set(url, (entry = { ready, img }));
   }
-  return p;
+  return entry.ready;
 }
 
-/** One whole outfit: the head frames (one showing) behind the body poses (one showing). */
-function Layers({ look, reg }: { look: Look | null; reg?: (k: string) => (n: SVGElement | null) => void }) {
+type Reg = (k: string) => (n: HTMLElement | null) => void;
+const pc = (v: number, of: number) => `${(v / of) * 100}%`;
+const FILL = { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", maxWidth: "none" } as const;
+const HEAD_STYLE = {
+  position: "absolute",
+  left: pc(HEAD_BOX.x, 200),
+  top: pc(HEAD_BOX.y, 340),
+  width: pc(HEAD_BOX.width, 200),
+  height: pc(HEAD_BOX.height, 340),
+  transformOrigin: `${pc(NECK.x - HEAD_BOX.x, HEAD_BOX.width)} ${pc(NECK.y - HEAD_BOX.y, HEAD_BOX.height)}`,
+  willChange: "transform",
+} as const;
+const FEET_ORIGIN = `50% ${pc(FEET, 340)}`;
+
+/** One whole outfit: the head frames (one showing) behind the body poses (one showing). `old` is the one being left. */
+function Layers({ look, reg, old }: { look: Look | null; reg: Reg; old: boolean }) {
   const o = outfitFor(look);
+  const r: Reg = old ? () => () => {} : reg;
   return (
-    <>
-      <g ref={reg?.("breathHead")}>
-        <g ref={reg?.("head")}>
-          {FRAMES.map((f) => (
-            <image key={f} ref={reg?.(`f-${f}`)} href={headUrl(o.hat, f)} opacity={f === "idle" ? 1 : 0} data-frame={f} data-hat={o.hat} {...HEAD_BOX} />
-          ))}
-        </g>
-      </g>
-      <g ref={reg?.("torso")}>
-        {posesFor(o.body).map((p) => (
-          <image key={p} ref={reg?.(`p-${p}`)} href={bodyUrl(o.body, p)} opacity={p === "idle" ? 1 : 0} x="0" y="0" width="200" height="340" data-body={o.body} data-pose={p} />
+    <div ref={reg(old ? "old" : "new")} style={FILL}>
+      <div ref={r("head")} data-part="head" style={HEAD_STYLE}>
+        {FRAMES.map((f) => (
+          <img key={f} ref={r(`f-${f}`)} src={headUrl(o.hat, f)} alt="" decoding="sync" draggable={false} data-frame={f} data-hat={o.hat} style={{ ...FILL, opacity: f === "idle" ? 1 : 0 }} />
         ))}
-      </g>
-    </>
+      </div>
+      <div ref={r("torso")} style={{ ...FILL, transformOrigin: FEET_ORIGIN, willChange: "transform" }}>
+        {posesFor(o.body).map((p) => (
+          <img key={p} ref={r(`p-${p}`)} src={bodyUrl(o.body, p)} alt="" decoding="sync" draggable={false} data-body={o.body} data-pose={p} style={{ ...FILL, opacity: p === "idle" ? 1 : 0 }} />
+        ))}
+      </div>
+    </div>
   );
+}
+
+/** Write a style only when it differs, so a still picture costs nothing. */
+function put(node: HTMLElement | null | undefined, key: "opacity" | "transform", value: string) {
+  if (node && node.style[key] !== value) node.style[key] = value;
 }
 
 export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { onFail: () => void }>(function PictureCharacter(
   { look = null, style, still, onThrow, onFail },
   handle,
 ) {
-  const svg = useRef<SVGSVGElement>(null);
-  const el = useRef<Record<string, SVGElement | null>>({});
-  const reg = (k: string) => (n: SVGElement | null) => {
+  const el = useRef<Record<string, HTMLElement | null>>({});
+  const reg: Reg = (k) => (n) => {
     el.current[k] = n;
   };
   /** What is on screen: it follows `look` once that outfit's pictures are ready. */
   const [shown, setShown] = useState<{ look: Look | null; from?: Look | null; ready: boolean }>({ look, ready: false });
   const [snow, setSnow] = useState<{ id: number; x: number; y: number }[]>([]);
-  const [whirl, setWhirl] = useState(0);
-  const st = useRef({ act: "idle" as Act, t: 0, queue: [] as Act[], pointer: null as number | null, gaze: "idle" as Frame, glance: "look-left" as Frame, blink: 2, thrown: false, id: 0 });
-  const cb = useRef({ onThrow, onFail });
-  cb.current = { onThrow, onFail };
+  const st = useRef({
+    act: "idle" as Act, t: 0, since: 0, queue: [] as Act[], pointer: null as number | null, gaze: "idle" as Frame, glance: "look-left" as Frame,
+    blink: 2, thrown: false, id: 0, fade: null as number | null,
+    tilt: { x: 0, v: 0 }, lean: { x: 0, v: 0 },
+  });
+  // where the person stands, from the layout we were given: nothing has to be measured on the page
+  const place = { left: Number(style?.left ?? 0), top: Number(style?.top ?? 0), width: Number(style?.width ?? 200), height: Number(style?.height ?? 340) };
+  const live = useRef({ onThrow, onFail, place });
+  live.current = { onThrow, onFail, place };
 
-  const start = (act: Act, queue: Act[] = []) => Object.assign(st.current, { act, t: 0, queue, thrown: false });
+  const start = (act: Act, queue: Act[] = []) => Object.assign(st.current, { act, t: 0, since: performance.now(), queue, thrown: false });
 
   useImperativeHandle(handle, () => ({
     test: hitsPicture,
@@ -83,54 +107,54 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
     cheer() {
       start("cheer");
     },
-    change() {
-      const id = ++st.current.id;
-      setWhirl(id);
-      setTimeout(() => setWhirl((w) => (w === id ? 0 : w)), 1500);
-      start("change", ["smile"]);
+    change(to) {
+      // the new pictures start loading now, so they are decoded by the time the cloud is thickest
+      outfitUrls(to).forEach((u) => preload(u).catch(() => {}));
+      if (!still) start("change", ["smile"]);
     },
   }));
 
   useEffect(() => {
-    let live = true;
+    let current = true;
     Promise.all(outfitUrls(look).map(preload)).then(
-      () => live && setShown((s) => (!s.ready ? { look, ready: true } : s.look === look ? s : { look, from: s.look, ready: true })),
-      () => live && cb.current.onFail(),
+      () => current && setShown((s) => (!s.ready || still ? { look, ready: true } : s.look === look ? s : { look, from: s.look, ready: true })),
+      () => current && live.current.onFail(),
     );
     return () => {
-      live = false;
+      current = false;
     };
-  }, [look]);
+  }, [look, still]);
   // once the first outfit is up, fetch the casual one quietly so the first change is instant
   useEffect(() => {
     if (!shown.ready) return;
     const t = setTimeout(() => outfitUrls("casual").forEach((u) => preload(u).catch(() => {})), 1200);
     return () => clearTimeout(t);
   }, [shown.ready]);
-  // drop the old outfit after the cross-fade
-  useEffect(() => {
+  // hide the incoming outfit before it is first painted; the loop fades it in
+  useLayoutEffect(() => {
     if (shown.from === undefined) return;
-    const t = setTimeout(() => setShown({ look: shown.look, ready: true }), 400);
-    return () => clearTimeout(t);
+    st.current.fade = 0;
+    put(el.current.new, "opacity", "0");
   }, [shown]);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
-      const r = svg.current?.getBoundingClientRect();
-      if (r && r.width) st.current.pointer = ((e.clientX - r.left) / r.width) * 200 - NECK.x;
+      const { left, width } = live.current.place;
+      if (width) st.current.pointer = ((e.clientX - left - width / 2) / width) * 200;
     };
     window.addEventListener("pointermove", onMove);
     let raf = 0;
     let prev = 0;
     let time = 0;
-    const set = (k: string, attr: string, v: string | number) => el.current[k]?.setAttribute(attr, String(v));
     const loop = (ts: number) => {
       raf = requestAnimationFrame(loop);
       const dt = prev ? Math.min(0.05, (ts - prev) / 1000) : 0.016;
       prev = ts;
       time += dt;
       const s = st.current;
-      s.t += dt;
+      const e = el.current;
+      // the change is timed by the clock, to stay in step with the swap however slow the frames are
+      s.t = s.act === "change" ? (performance.now() - s.since) / 1000 : s.t + dt;
       if (s.t > LENGTH[s.act]) {
         const next = s.queue.shift();
         if (next) Object.assign(s, { act: next, t: 0, thrown: false });
@@ -140,56 +164,83 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
         } else start("idle");
       }
       const t = s.t;
-      const k = t / LENGTH[s.act];
-      const breathe = still ? 0 : Math.sin(time * 2.1);
-      let tilt = still ? 0 : Math.sin(time * 0.8) * 1.2;
-      let lean = still ? 0 : Math.sin(time * 0.7) * 0.8;
+      const k = Math.min(1, t / LENGTH[s.act]);
+      /** Eases a shudder in, so it does not start with a jump. */
+      const onset = Math.min(1, t * 12);
+      const breathe = Math.sin(time * 2.1);
+      let tilt = Math.sin(time * 0.8) * 1.2; // where the head and body want to be: springs take them there
+      let lean = Math.sin(time * 0.7) * 0.8;
+      let jitter = 0; // quick shudders, added on top of the spring
       let hop = 0;
       let dx = 0;
-      let sx = 1; // squeezed sideways to look like a turn on the spot
+      let sx = 1;
+      let sy = 1;
       if (s.act === "tilt") tilt = Math.sin(k * Math.PI) * 3;
-      else if (s.act === "change") {
-        sx = Math.cos(k * Math.PI * 6);
-        hop = Math.sin(k * Math.PI) * 26;
-      } else if (s.act === "cheer") {
-        hop = Math.abs(Math.sin(t * 8)) * 12;
-        tilt = Math.sin(t * 9) * 3;
+      else if (s.act === "change") ({ hop, sx, sy } = changeMotion(k));
+      else if (s.act === "cheer") {
+        const fading = Math.min(1, (1 - k) * 4) * onset;
+        hop = Math.abs(Math.sin(t * 8)) * 12 * fading;
+        jitter = Math.sin(t * 9) * 3 * fading;
       } else if (s.act === "shocked") {
         lean = -5 * (1 - k);
-        tilt = Math.sin(t * 34) * 3;
+        jitter = Math.sin(t * 34) * 3 * onset;
       } else if (s.act === "shake") {
-        dx = Math.sin(t * 30) * 3 * (1 - k);
-        tilt = Math.sin(t * 22) * 3 * (1 - k);
+        dx = Math.sin(t * 30) * 3 * (1 - k) * onset;
+        jitter = Math.sin(t * 22) * 3 * (1 - k) * onset;
       } else if (s.act === "throw") {
         // lean back, then snap forward and let fly
         lean = k < 0.55 ? 6 * (k / 0.55) : -6 * (1 - (k - 0.55) / 0.45);
         if (k >= 0.55 && !s.thrown) {
           s.thrown = true;
-          const box = svg.current!.getBoundingClientRect();
-          cb.current.onThrow?.(box.left + box.width * 0.66, box.top + box.height * 0.4);
+          const p = live.current.place;
+          live.current.onThrow?.(p.left + p.width * 0.66, p.top + p.height * 0.4);
         }
       }
+      if (s.pointer !== null) tilt += Math.max(-1, Math.min(1, s.pointer / 300));
 
       s.blink -= dt;
       if (s.blink < -0.13) s.blink = 1.6 + Math.random() * 3.4;
       s.gaze = s.pointer === null ? (s.act === "glance" && k > 0.2 && k < 0.8 ? s.glance : "idle") : gazeFrame(s.pointer, s.gaze);
       const frame = frameFor(s.act, k, s.blink < 0, s.gaze);
-      for (const f of FRAMES) set(`f-${f}`, "opacity", f === frame ? 1 : 0);
+      for (const f of FRAMES) put(e[`f-${f}`], "opacity", f === frame ? "1" : "0");
       // only outfits that have the picture can take the pose
-      const pose = (s.act === "wave" || s.act === "sip") && el.current[`p-${s.act}`] ? s.act : "idle";
-      for (const p of ["idle", "wave", "sip"]) set(`p-${p}`, "opacity", p === pose ? 1 : 0);
-      set("head", "opacity", pose === "sip" ? 0 : 1);
+      const pose = (s.act === "wave" || s.act === "sip") && e[`p-${s.act}`] ? s.act : "idle";
+      for (const p of ["idle", "wave", "sip"]) put(e[`p-${p}`], "opacity", p === pose ? "1" : "0");
+      put(e.head, "opacity", pose === "sip" ? "0" : "1");
 
-      set("head", "transform", `rotate(${clampTilt(tilt + (s.pointer === null ? 0 : Math.max(-1, Math.min(1, s.pointer / 300)))).toFixed(2)} ${NECK.x} ${NECK.y})`);
+      if (s.fade !== null) {
+        s.fade = Math.min(1, s.fade + dt / FADE_SECONDS);
+        put(e.new, "opacity", s.fade.toFixed(3));
+        put(e.old, "opacity", (1 - s.fade).toFixed(3));
+        if (s.fade === 1) {
+          s.fade = null;
+          setShown((o) => ({ look: o.look, ready: true })); // once per change: drop the old outfit
+        }
+      }
+      if (still) return; // reduced motion: the pictures change, nothing moves
+
+      const unit = live.current.place.width / 200; // one drawing unit in screen pixels
       // breathing lifts the chest a touch; the head rides with the neck so the joint stays shut
       const grow = 0.004 * (1 + breathe);
-      set("torso", "transform", `translate(0 ${FEET}) scale(1 ${(1 + grow).toFixed(4)}) translate(0 ${-FEET})`);
-      set("breathHead", "transform", `translate(0 ${(-(FEET - NECK.y) * grow).toFixed(2)})`);
-      const wide = Math.abs(sx) < 0.08 ? 0.08 : sx;
-      set("all", "transform", `translate(${dx.toFixed(2)} ${-hop}) rotate(${lean.toFixed(2)} 100 ${FEET}) translate(100 0) scale(${wide.toFixed(3)} 1) translate(-100 0)`);
+      const angle = clampTilt(spring(s.tilt, tilt, dt) + jitter);
+      put(e.head, "transform", `translate3d(0, ${(-(FEET - NECK.y) * grow * unit).toFixed(2)}px, 0) rotate(${angle.toFixed(2)}deg)`);
+      put(e.torso, "transform", `scale(1, ${(1 + grow).toFixed(4)})`);
+      put(e.all, "transform", `translate3d(${(dx * unit).toFixed(2)}px, ${(-hop * unit).toFixed(2)}px, 0) rotate(${spring(s.lean, lean, dt).toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`);
+
       const puff = (time % 3.4) / 1.5;
-      set("breath", "opacity", puff < 1 && !still ? Math.sin(puff * Math.PI) * 0.55 : 0);
-      set("breath", "transform", `translate(${MOUTH.x + 8 + puff * 24} ${MOUTH.y - puff * 7}) scale(${0.5 + puff * 0.7})`);
+      put(e.breath, "opacity", (puff < 1 ? Math.sin(puff * Math.PI) * 0.55 : 0).toFixed(2));
+      if (puff < 1) put(e.breath, "transform", `translate3d(${((8 + puff * 24) * unit).toFixed(1)}px, ${(-puff * 7 * unit).toFixed(1)}px, 0) scale(${(0.5 + puff * 0.7).toFixed(2)})`);
+
+      const cover = s.act === "change" ? burstCover(t) : 0;
+      put(e.cloud, "opacity", cover.toFixed(2));
+      put(e.flakes, "opacity", cover.toFixed(2));
+      put(e.sparks, "opacity", cover.toFixed(2));
+      if (cover) {
+        const spread = 0.7 + 0.5 * k;
+        put(e.cloud, "transform", `scale(${(0.8 + 0.3 * k).toFixed(3)})`);
+        put(e.flakes, "transform", `scale(${spread.toFixed(3)})`);
+        put(e.sparks, "transform", `scale(${spread.toFixed(3)}) rotate(${(k * 24 - 12).toFixed(1)}deg)`);
+      }
     };
     raf = requestAnimationFrame(loop);
     return () => {
@@ -198,32 +249,28 @@ export const PictureCharacter = forwardRef<CharacterHandle, CharacterProps & { o
     };
   }, [still]);
 
+  const outfits = shown.from === undefined ? [{ look: shown.look, old: false }] : [{ look: shown.from, old: true }, { look: shown.look, old: false }];
   return (
-    <svg ref={svg} viewBox="0 0 200 340" style={{ overflow: "visible", ...style, visibility: shown.ready ? "visible" : "hidden" }} aria-hidden data-testid="person" data-art="picture">
-      <defs>
-        <radialGradient id="pp-shade">
-          <stop offset="0" stopColor="rgba(50,50,100,.45)" />
-          <stop offset="1" stopColor="rgba(50,50,100,0)" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="100" cy={FEET - 2} rx="60" ry="9" fill="url(#pp-shade)" />
-      <g ref={reg("all")}>
-        {shown.from !== undefined && (
-          <g className="wt-fade-out">
-            <Layers look={shown.from} />
-          </g>
+    <div style={{ ...style, visibility: shown.ready ? "visible" : "hidden" }} aria-hidden data-testid="person" data-art="picture">
+      <div style={{ position: "absolute", left: pc(40, 200), top: pc(FEET - 11, 340), width: pc(120, 200), height: pc(18, 340), background: "radial-gradient(closest-side, rgba(50,50,100,.45), rgba(50,50,100,0))" }} />
+      <div ref={reg("all")} data-part="all" style={{ ...FILL, transformOrigin: FEET_ORIGIN, willChange: still ? undefined : "transform" }}>
+        {outfits.map((o) => (
+          <Layers key={outfitFor(o.look).body} look={o.look} old={o.old} reg={reg} />
+        ))}
+        {!still && (
+          <div ref={reg("breath")} style={{ position: "absolute", left: pc(MOUTH.x, 200), top: pc(MOUTH.y, 340), width: pc(16, 200), height: pc(12, 340), opacity: 0, willChange: "transform, opacity" }}>
+            {[[0, 0, 10, 1], [8, -3, 13, 0.7], [20, 4, 8, 0.6]].map(([x, y, d, o]) => (
+              <span key={x} style={{ position: "absolute", left: pc(x - d / 2, 16), top: pc(y - d / 2, 12), width: pc(d, 16), aspectRatio: "1", borderRadius: "50%", background: "#fff", opacity: o }} />
+            ))}
+          </div>
         )}
-        <g key={outfitFor(shown.look).body} className={shown.from !== undefined ? "wt-fade-in" : undefined}>
-          <Layers look={shown.look} reg={reg} />
-        </g>
-        <g ref={reg("breath")} opacity="0" fill="#fff">
-          <circle cx="0" cy="0" r="5" />
-          <circle cx="8" cy="-3" r="6.5" opacity="0.7" />
-          <circle cx="16" cy="2" r="4" opacity="0.6" />
-        </g>
-        <SnowStuck snow={snow} />
-      </g>
-      {whirl > 0 && <Whirl key={whirl} />}
-    </svg>
+        {snow.length > 0 && (
+          <svg viewBox="0 0 200 340" style={{ ...FILL, overflow: "visible" }}>
+            <SnowStuck snow={snow} />
+          </svg>
+        )}
+      </div>
+      {!still && <Burst reg={reg} />}
+    </div>
   );
 });

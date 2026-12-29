@@ -90,7 +90,8 @@ def main(cut_dir, config="scripts/art/woman.json"):
                 if "clear" in spec:
                     rgb = layer[..., :3].astype(int)
                     grey = (rgb.max(axis=2) - rgb.min(axis=2) < 18) & (rgb.mean(axis=2) > 80) & (rgb.mean(axis=2) < 185)
-                    layer[grey & polygons(rgba.shape, [spec["clear"]])] = 0
+                    faint = layer[..., 3] < 200  # the cut-out often leaves a thin haze of background
+                    layer[(grey | faint) & polygons(rgba.shape, [spec["clear"]])] = 0
                 size, offset, limit, sub = BODY, body_offset, LIMIT["body"], "body"
             else:
                 # a few rows past the line too: otherwise scaling leaves a hairline through the hair where the layers meet

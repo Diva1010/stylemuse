@@ -16,12 +16,13 @@ const shots = process.env.SHOTS;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A fresh visitor with one wardrobe item (the vibe cards need one). `block` makes matching pictures fail. */
-async function visit(block) {
+async function visit(block, calm) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  if (calm) await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   if (block) {
     await page.setRequestInterception(true);
     page.on("request", (r) => (block.test(r.url()) ? r.abort() : r.continue()));
@@ -45,9 +46,9 @@ async function visit(block) {
 const person = (page) =>
   page.evaluate(() => {
     const p = document.querySelector('[data-testid="person"]');
-    const bodies = [...p.querySelectorAll('image[data-body][data-pose="idle"]')];
-    const pose = [...p.querySelectorAll("image[data-pose]")].filter((b) => b.getAttribute("opacity") === "1").at(-1)?.dataset.pose;
-    const frames = [...p.querySelectorAll("image[data-frame]")].filter((f) => f.getAttribute("opacity") === "1");
+    const bodies = [...p.querySelectorAll('img[data-body][data-pose="idle"]')];
+    const pose = [...p.querySelectorAll("img[data-pose]")].filter((b) => b.style.opacity === "1").at(-1)?.dataset.pose;
+    const frames = [...p.querySelectorAll("img[data-frame]")].filter((f) => f.style.opacity === "1");
     return { art: p.dataset.art, body: bodies[bodies.length - 1]?.dataset.body, hat: frames.at(-1)?.dataset.hat, frame: frames.at(-1)?.dataset.frame, layers: bodies.length, pose };
   });
 
@@ -78,6 +79,36 @@ async function drop(page, card) {
   await page.mouse.up();
   await wait(1800);
 }
+
+/** Put a look on without a card (the date card only offers the dress to one profile). */
+const wear = (page, look) =>
+  page.evaluate((look) => {
+    const r = document.querySelector('[data-testid="person"]').getBoundingClientRect();
+    dispatchEvent(new CustomEvent("stylemuse:wear", { detail: { phase: "drop", look, x: r.x + r.width / 2, y: r.y + r.height / 2 } }));
+  }, look);
+
+/** Every frame for `ms`: how the person is moved, how solid the cloud and each outfit are. */
+const film = (page, ms) =>
+  page.evaluate(
+    (ms) =>
+      new Promise((done) => {
+        const p = document.querySelector('[data-testid="person"]');
+        const out = [];
+        const t0 = performance.now();
+        const step = () => {
+          const all = p.querySelector('[data-part="all"]');
+          const [, sx] = all.style.transform.match(/scale\(([\d.]+)/) ?? [0, 1];
+          const [, y] = all.style.transform.match(/translate3d\([^,]+, (-?[\d.]+)px/) ?? [0, 0];
+          const cloud = p.querySelector('[data-part="burst"] > div')?.style.opacity ?? 0;
+          const layers = [...all.children].filter((c) => c.querySelector("img[data-body]")).map((c) => Number(c.style.opacity || 1));
+          out.push({ t: performance.now() - t0, moved: all.style.transform, sx: Number(sx), y: Number(y), cloud: Number(cloud), layers });
+          if (performance.now() - t0 < ms) requestAnimationFrame(step);
+          else done(out);
+        };
+        requestAnimationFrame(step);
+      }),
+    ms,
+  );
 
 const shot = async (page, name) => shots && page.screenshot({ path: `${shots}/e2e-${name}.png`, clip: { x: 0, y: 440, width: 260, height: 460 } });
 
@@ -112,7 +143,7 @@ try {
     let worst = 0;
     for (let i = 0; i < 60; i++) {
       await wait(100);
-      const angle = await page.$$eval('[data-testid="person"] g[transform^="rotate("]', (gs) => Math.max(0, ...gs.map((g) => Math.abs(parseFloat(g.getAttribute("transform").slice(7))))));
+      const angle = await page.$eval('[data-testid="person"] [data-part="head"]', (h) => Math.abs(parseFloat(h.style.transform.split("rotate(")[1] ?? 0)));
       worst = Math.max(worst, angle);
     }
     assert.ok(worst > 0 && worst <= 3.001, `head tilt stays within 3 degrees (saw ${worst})`);
@@ -131,6 +162,25 @@ try {
       assert.ok(p.art === "picture" && looks.includes(p.body) && p.hat === "bare" && p.layers === 1, `${card} puts on ${p.body}`);
       await shot(page, p.body);
     }
+    await wear(page, "dress");
+    await wait(1800);
+    assert.equal((await person(page)).body, "dress", "the dress goes on");
+    await shot(page, "dress");
+
+    // the change: a small hop, only a slight squash, and the swap hidden in the cloud
+    await pin(page, "idle");
+    const filming = film(page, 1300);
+    await wear(page, "luxury");
+    const reel = await filming;
+    assert.ok(reel.every((f) => f.sx >= 0.9 && f.sx <= 1.1), "never narrower than 90%");
+    assert.ok(Math.min(...reel.map((f) => f.y)) < -3, "hops");
+    const fading = reel.filter((f) => f.layers.length === 2);
+    assert.ok(fading.length > 2, "cross-fades");
+    assert.ok(fading.every((f) => f.cloud > 0.95), `the cloud hides the swap (thinnest ${Math.min(...fading.map((f) => f.cloud))})`);
+    const fade = fading.at(-1).t - fading[0].t;
+    assert.ok(fade > 180 && fade < 340, `250 ms cross-fade (saw ${fade.toFixed(0)})`);
+    await shot(page, "after-change");
+
     await pin(page, "wave");
     assert.ok(await until(page, (q) => q.pose === "wave"), "waves in another outfit");
     await shot(page, "luxury-wave");
@@ -159,7 +209,29 @@ try {
     assert.deepEqual([p.body, p.hat], ["winter", "beanie"], "goes back to winter clothes");
     assert.deepEqual(errors, [], "no page errors");
     await context.close();
-    console.log("ok  pictures: default, eyes, blink, tilt cap, wave, sip, smile, each outfit, hit, laugh, reset");
+    console.log("ok  pictures: default, eyes, blink, tilt cap, wave, sip, smile, each outfit, hop and cross-fade, hit, laugh, reset");
+  }
+  {
+    const { page, errors, context } = await visit(null, true);
+    const at = () => page.$$eval('[data-testid="person"] [data-part]', (ns) => ns.map((n) => n.style.transform).join("|"));
+    const before = await at();
+    await wait(1500);
+    assert.equal(await at(), before, "stays put");
+    for (const [card, body] of [["weekend", "casual"], ["work", "work"]]) {
+      const filming = film(page, 900);
+      await drop(page, card);
+      await filming;
+      const p = await person(page);
+      assert.deepEqual([p.body, p.layers], [body, 1], `${card} shows the right picture`);
+    }
+    const filming = film(page, 700);
+    await wear(page, "dress");
+    const reel = await filming;
+    assert.ok(reel.every((f) => f.layers.length === 1 && !f.moved && !f.cloud), "instant swap: no fade, hop or cloud");
+    assert.equal((await person(page)).body, "dress");
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log("ok  reduced motion: still, instant swap, right picture");
   }
   {
     const { page, errors, context } = await visit(/art\/character\//);
