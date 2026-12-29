@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Character, CHANGE_SWAP_MS, type CharacterHandle } from "./Character";
+import { PictureCharacter } from "./PictureCharacter";
 import { computeLayout, createEngine, type Engine, type Layout } from "./engine";
 import { FairyLights, Fir, LampPost, Robin } from "./Scenery";
 import { GarmentIcon } from "./Garments";
@@ -23,6 +24,8 @@ export function WinterScene({ lens }: { lens: Lens }) {
   layout.current = L;
   const [birdAway, setBirdAway] = useState(false);
   const [look, setLook] = useState<Look | null>(null);
+  /** The drawn person only stands in if a picture will not load. */
+  const [drawn, setDrawn] = useState(false);
   const swap = useRef(0);
   const [drag, setDrag] = useState<WearDrag | null>(null);
   /** Stays in front of the page for a moment after a drop, so the change is seen. */
@@ -46,10 +49,8 @@ export function WinterScene({ lens }: { lens: Lens }) {
         const lx = (x - p.left) * k;
         const ly = (y - p.top) * k;
         const pad = r * k * 0.6;
-        const head = Math.hypot(lx - 100, ly - 88) < 52 + pad;
-        const body = lx > 58 - pad && lx < 142 + pad && ly > 130 && ly < 325;
-        if (!head && !body) return false;
-        who.current?.hit(Math.max(62, Math.min(138, lx)), Math.max(60, Math.min(300, ly)));
+        if (!who.current?.test(lx, ly, pad)) return false;
+        who.current.hit(Math.max(62, Math.min(138, lx)), Math.max(40, Math.min(300, ly)));
         return true;
       },
       onThrow: () => setBirdAway(true),
@@ -61,7 +62,8 @@ export function WinterScene({ lens }: { lens: Lens }) {
       const next = computeLayout(window.innerWidth, window.innerHeight);
       setL(next);
       e.resize(next);
-      document.documentElement.style.setProperty("--winter-pad", `${Math.round(330 * next.sc)}px`);
+      // room under the page for the whole person, which on phones also has the tab bar beneath it
+      document.documentElement.style.setProperty("--winter-pad", `${Math.round(Math.max(330 * next.sc, next.H - next.person.top + 8))}px`);
     };
     onResize();
     window.addEventListener("resize", onResize);
@@ -160,7 +162,9 @@ export function WinterScene({ lens }: { lens: Lens }) {
     const t = setTimeout(() => setShowing(0), 2800);
     return () => clearTimeout(t);
   }, [showing]);
-  const front_ = !!drag || showing > 0;
+  const lob = (x: number, y: number) => eng.current?.lob(x, y);
+  const spot = { position: "absolute", left: L.person.left, top: L.person.top, width: L.person.w, height: L.person.h } as const;
+  const inFront = !!drag || showing > 0;
   const near = !!drag && overPerson(drag.x, drag.y);
 
   useEffect(() => {
@@ -184,21 +188,18 @@ export function WinterScene({ lens }: { lens: Lens }) {
         <Robin L={L} away={birdAway} />
       </div>
       {/* the person has a layer of their own, which comes to the front while a piece is being brought to them */}
-      <div className={`pointer-events-none fixed inset-0 ${front_ ? "z-40" : "z-0"}`} aria-hidden>
+      <div className={`pointer-events-none fixed inset-0 ${inFront ? "z-40" : "z-0"}`} aria-hidden>
         {drag && (
           <div
             className={`absolute rounded-full blur-md transition ${near ? "scale-110 bg-amber-200/90" : "bg-white/85"}`}
             style={{ left: L.person.left - 6, top: L.person.top + 4, width: L.person.w + 12, height: L.person.h - 4 }}
           />
         )}
-        <Character
-          ref={who}
-          kind={person}
-          look={look}
-          still={still}
-          onThrow={(x, y) => eng.current?.lob(x, y)}
-          style={{ position: "absolute", left: L.person.left, top: L.person.top, width: L.person.w, height: L.person.h }}
-        />
+        {drawn ? (
+          <Character ref={who} kind={person} look={look} still={still} onThrow={lob} style={spot} />
+        ) : (
+          <PictureCharacter ref={who} kind={person} look={look} still={still} onThrow={lob} style={spot} onFail={() => setDrawn(true)} />
+        )}
         {drag && (
           <p
             className="absolute -translate-x-1/2 whitespace-nowrap rounded-full bg-brand px-3 py-1 text-xs font-medium text-white shadow-lg"

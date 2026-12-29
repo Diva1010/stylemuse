@@ -343,3 +343,8 @@ html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20
 @keyframes wt-whirl { 0% { opacity: 0; } 18%, 65% { opacity: 0.95; } 100% { opacity: 0; } }
 @keyframes wt-swirl { to { stroke-dashoffset: -340; } }
 @media (prefers-reduced-motion: reduce) { .wt-whirl { display: none; } }
+
+/* one outfit melting into the next (pictures) */
+.wt-fade-in { animation: wt-fade-in 0.35s ease-out both; }
+.wt-fade-out { animation: wt-fade-in 0.35s ease-in reverse both; }
+@keyframes wt-fade-in { from { opacity: 0; } to { opacity: 1; } }

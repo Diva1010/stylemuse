@@ -7,3 +7,5 @@ dist
 *.pem
 .DS_Store
 .wrangler
+# intermediate cut-outs from scripts/art/cutout.py
+art-src/cut

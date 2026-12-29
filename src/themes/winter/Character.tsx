@@ -1,6 +1,7 @@
 import type React from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Look } from "../wear";
+import { SnowStuck, Whirl } from "./CharacterFx";
 
 /**
  * The person under the lamp, drawn like an animated-film character: soft volume shading, big glossy eyes, warm lamp rim light.
@@ -8,6 +9,8 @@ import type { Look } from "../wear";
  * the pointer, and a thrown snowball makes them flinch, laugh, brush off and sometimes throw one back.
  */
 export interface CharacterHandle {
+  /** Would a snowball with this padding touch at (x, y), in the 200x340 drawing space? */
+  test(x: number, y: number, pad: number): boolean;
   /** A snowball hit at this spot, in the character's own 200x340 drawing space. */
   hit(x: number, y: number): void;
   cheer(): void;
@@ -15,9 +18,9 @@ export interface CharacterHandle {
   change(to: Look | null): void;
 }
 
-type Act = "idle" | "sip" | "wave" | "back" | "warm" | "catch" | "adjust" | "shocked" | "laugh" | "brush" | "throw" | "cheer" | "change" | "pose" | "swing" | "rush" | "dance" | "twirl" | "watch" | "shades" | "flaunt";
+type Act = "idle" | "sip" | "wave" | "back" | "warm" | "catch" | "adjust" | "shocked" | "laugh" | "brush" | "throw" | "cheer" | "change" | "pose" | "swing" | "rush" | "dance" | "twirl" | "watch" | "flaunt";
 type Pt = [number, number];
-const LENGTH: Record<Act, number> = { idle: 3.2, sip: 3.4, wave: 2.6, back: 3.6, warm: 3.2, catch: 3, adjust: 2.4, shocked: 0.8, laugh: 1.6, brush: 1.6, throw: 1.3, cheer: 2.2, change: 1.1, pose: 2.8, swing: 3, rush: 2.6, dance: 3, twirl: 2.2, watch: 2.8, shades: 3, flaunt: 2.6 };
+const LENGTH: Record<Act, number> = { idle: 3.2, sip: 3.4, wave: 2.6, back: 3.6, warm: 3.2, catch: 3, adjust: 2.4, shocked: 0.8, laugh: 1.6, brush: 1.6, throw: 1.3, cheer: 2.2, change: 1.1, pose: 2.8, swing: 3, rush: 2.6, dance: 3, twirl: 2.2, watch: 2.8, flaunt: 2.6 };
 const IDLE_ACTS: Act[] = ["sip", "wave", "back", "warm", "catch", "adjust", "back", "sip"];
 
 export const CHANGE_SWAP_MS = 550;
@@ -27,7 +30,7 @@ const LOOK_ACTS: Record<Look, Act[]> = {
   casual: ["dance", "wave", "back", "dance", "catch"],
   suit: ["twirl", "wave", "back", "dance"],
   dress: ["twirl", "wave", "back", "twirl"],
-  luxury: ["watch", "shades", "flaunt", "back", "shades"],
+  luxury: ["watch", "flaunt", "back", "watch"],
 };
 /** Where the hands rest. */
 const REST: Record<Look, [Pt, Pt]> = {
@@ -62,7 +65,7 @@ const LOOKS = {
   man: { coat: ["#607099", "#3a4668", "#1f2640"], beanie: ["#f0bd55", "#cf8f22", "#8c5c10"], scarf: ["#e4485a", "#a81e34"], stripe: "#f4e6d4", hair: ["#4a3a34", "#1e1512"], glove: ["#b98a5e", "#6e4a2c"], legs: "#3d5686", boot: ["#7d5438", "#3c2416"] },
 };
 
-interface Props {
+export interface CharacterProps {
   kind: "woman" | "man";
   look?: Look | null;
   style?: React.CSSProperties;
@@ -71,7 +74,7 @@ interface Props {
   onThrow?: (x: number, y: number) => void;
 }
 
-export const Character = forwardRef<CharacterHandle, Props>(function Character({ kind, look = null, style, still, onThrow }, handle) {
+export const Character = forwardRef<CharacterHandle, CharacterProps>(function Character({ kind, look = null, style, still, onThrow }, handle) {
   const P = LOOKS[kind];
   const woman = kind === "woman";
   const body = look === "work" ? "coat" : look === "casual" ? "tee" : look === "dress" ? "dress" : look ? "suit" : null;
@@ -94,6 +97,7 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
   const start = (act: Act, queue: Act[] = []) => Object.assign(st.current, { act, t: 0, queue, thrown: false });
 
   useImperativeHandle(handle, () => ({
+    test: (x, y, pad) => Math.hypot(x - 100, y - 88) < 52 + pad || (x > 58 - pad && x < 142 + pad && y > 130 && y < 325),
     hit(x, y) {
       const id = ++st.current.id;
       setSnow((s) => [...s.slice(-5), { id, x, y }]);
@@ -148,7 +152,7 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
       let r: Pt = worn ? [REST[worn][1][0], REST[worn][1][1] + breathe] : [128, 212 + breathe];
       let sx = 1; // squeezed sideways to look like a turn on the spot
       let papers = -1;
-      let peek = 0;
+
       let turn = 0;
       let tilt = Math.sin(time * 0.8) * 1.6;
       let mouth: "smile" | "o" | "laugh" = "smile";
@@ -247,7 +251,7 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
           l = [22, 168 + Math.sin(t * 7) * 6]; // briefcase up, cheers with the coffee
           r = [152, 112 + Math.sin(t * 7) * 4];
         } else if (worn === "luxury") {
-          r = [146, 98]; // a finger to the frame
+          r = [118, 214];
           l = [28, 184];
           mouth = "smile";
           tilt = -6;
@@ -300,12 +304,6 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
         tilt = 8;
         brow = k > 0.55 ? -6 : 0;
         mouth = k > 0.55 ? "o" : "smile";
-      } else if (s.act === "shades") {
-        // peek over the top of the glasses
-        r = [144, 100];
-        peek = k > 0.25 && k < 0.8 ? 11 : 0;
-        tilt = peek ? 7 : -4;
-        brow = peek ? -5 : 0;
       } else if (s.act === "flaunt") {
         l = [22, 170 + Math.sin(t * 5) * 8];
         r = [118, 214];
@@ -363,7 +361,6 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
       set("torso", "transform", `translate(0 ${(-breathe * 0.8).toFixed(2)})`);
       const wide = Math.abs(sx) < 0.08 ? 0.08 : sx;
       set("all", "transform", `translate(0 ${-hop}) rotate(${lean.toFixed(2)} 100 332) translate(100 0) scale(${wide.toFixed(3)} 1) translate(-100 0)`);
-      set("shades", "transform", `translate(0 ${peek})`);
       set("papers", "opacity", papers < 0 ? 0 : 1 - papers * papers);
       for (let i = 0; i < 3; i++) set(`paper-${i}`, "transform", `translate(${20 + i * 26 + Math.sin(papers * 9 + i * 2) * 14} ${110 - papers * (70 + i * 22) + papers * papers * 60}) rotate(${papers * (260 - i * 190)})`);
       set("tail", "transform", `rotate(${(Math.sin(time * 2.4) * 3 + Math.sin(time * 0.41) * 4).toFixed(2)} 84 150)`);
@@ -444,7 +441,7 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
   );
 
   return (
-    <svg ref={svg} viewBox="0 0 200 340" style={{ overflow: "visible", ...style }} aria-hidden>
+    <svg ref={svg} viewBox="0 0 200 340" style={{ overflow: "visible", ...style }} aria-hidden data-testid="person" data-art="drawn">
       <defs>
         {radial("skin", ["#ffe6d2", "#f8c6a2", "#d58e72"], 0.38, 0.3, 0.75)}
         {radial("coat", P.coat, 0.3, 0.2, 0.95)}
@@ -625,14 +622,6 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
               <path d="M87 121.5 Q100 125 113 121.5 L112 126 Q100 129 88 126Z" fill="#fff" />
               <ellipse cx="100" cy="134" rx="8" ry="3.4" fill="#e07080" />
             </g>
-            {look === "luxury" && (
-              <g ref={reg("shades")} data-worn="glasses">
-                <path d="M63 86 Q79 81 95 86 Q95 110 80 110 Q65 110 63 86Z M105 86 Q121 81 137 86 Q135 110 120 110 Q105 110 105 86Z" fill="#171017" opacity="0.94" stroke="#000" strokeWidth="2.4" strokeLinejoin="round" />
-                <path d="M95 89 Q100 84 105 89 M63 87 L55 90 M137 87 L145 90" fill="none" stroke="#171017" strokeWidth="3.4" strokeLinecap="round" />
-                <path d="M69 91 L79 88 M111 91 L121 88" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
-                <path d="M62 85.5 h7 M131 85.5 h7" stroke="#e8c27a" strokeWidth="3" strokeLinecap="round" />
-              </g>
-            )}
           </g>
           <g ref={reg("fringe")} fill={url("hair")}>
             {woman ? (
@@ -691,17 +680,7 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
           <circle cx="144" cy="130" r="5" opacity="0.6" />
         </g>
 
-        {snow.map((s) => (
-          <g key={s.id} transform={`translate(${s.x} ${s.y})`}>
-            <g className="wt-stuck">
-              <path d="M-20 -4 Q-24 -16 -10 -15 Q-6 -27 6 -18 Q20 -22 18 -8 Q30 0 18 8 Q22 22 7 17 Q2 30 -7 18 Q-22 22 -18 9 Q-30 4 -20 -4Z" fill="#fff" />
-              <circle cx="-5" cy="-5" r="8" fill="#f1f5ff" />
-              <circle cx="28" cy="-14" r="3.4" fill="#fff" />
-              <circle cx="-27" cy="15" r="4.4" fill="#fff" />
-              <circle cx="11" cy="30" r="3" fill="#fff" />
-            </g>
-          </g>
-        ))}
+        <SnowStuck snow={snow} />
       </g>
       <g ref={reg("papers")} opacity="0">
         {[0, 1, 2].map((i) => (
@@ -711,16 +690,7 @@ export const Character = forwardRef<CharacterHandle, Props>(function Character({
           </g>
         ))}
       </g>
-      {change > 0 && (
-        <g key={change} className="wt-whirl" fill="none" stroke="#fff" strokeLinecap="round">
-          {([[60, 62], [120, 76], [180, 86], [240, 92], [300, 80]] as Pt[]).map(([y, rx], i) => (
-            <ellipse key={y} cx="100" cy={y} rx={rx} ry={rx / 4.5} stroke={i % 2 ? "#dbe6ff" : "#fff"} strokeWidth={i % 2 ? 7 : 10} strokeDasharray={`${rx} ${rx * 0.7} 6 ${rx * 0.5}`} style={{ animationDirection: i % 2 ? "reverse" : "normal" }} />
-          ))}
-          {([[30, 80], [176, 120], [22, 220], [180, 260], [100, 18]] as Pt[]).map(([x, y]) => (
-            <path key={x} transform={`translate(${x} ${y})`} d="M0 -13 Q2 -2 13 0 Q2 2 0 13 Q-2 2 -13 0 Q-2 -2 0 -13Z" fill="#ffd66b" strokeWidth="1.4" />
-          ))}
-        </g>
-      )}
+      {change > 0 && <Whirl key={change} />}
     </svg>
   );
 });

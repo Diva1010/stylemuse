@@ -1,0 +1,329 @@
+{
+  "note": "Coordinates are in source-picture pixels (1728x2304). A neck line runs left to right along the jaw and the top of the collar: above it belongs to the head, below it to the body. The bare head takes its hair and neck from the casual picture (nothing covers them there). Other frames are the idle head with only the eyes swapped, so nothing else can jump; look-right mirrors the eyes of look-left.",
+  "out": "public/art/character/woman",
+  "frame": {
+    "left": 234.5,
+    "top": 80,
+    "width": 1259
+  },
+  "neckPivot": [
+    865,
+    605
+  ],
+  "heads": {
+    "bare/idle": {
+      "source": "body-casual-idle",
+      "line": "casual",
+      "neck": true
+    },
+    "bare/blink": {
+      "source": "body-casual-idle",
+      "line": "casual",
+      "neck": true,
+      "eyes": "head-blink"
+    },
+    "bare/look-left": {
+      "source": "body-casual-idle",
+      "line": "casual",
+      "neck": true,
+      "eyes": "head-look-left"
+    },
+    "bare/look-right": {
+      "source": "body-casual-idle",
+      "line": "casual",
+      "neck": true,
+      "eyes": "head-look-left",
+      "mirror": true
+    },
+    "beanie/idle": {
+      "source": "head-beanie-idle",
+      "line": "winter"
+    },
+    "beanie/blink": {
+      "source": "head-beanie-idle",
+      "line": "winter",
+      "eyes": "head-blink"
+    },
+    "beanie/look-left": {
+      "source": "head-beanie-idle",
+      "line": "winter",
+      "eyes": "head-look-left"
+    },
+    "beanie/look-right": {
+      "source": "head-beanie-idle",
+      "line": "winter",
+      "eyes": "head-look-left",
+      "mirror": true
+    }
+  },
+  "bodies": {
+    "winter/idle": {
+      "source": "winter-idle",
+      "line": "winter"
+    },
+    "casual/idle": {
+      "source": "body-casual-idle",
+      "line": "casual"
+    }
+  },
+  "lines": {
+    "winter": [
+      [
+        0,
+        600
+      ],
+      [
+        700,
+        598
+      ],
+      [
+        731,
+        590
+      ],
+      [
+        744,
+        570
+      ],
+      [
+        765,
+        568
+      ],
+      [
+        786,
+        586
+      ],
+      [
+        815,
+        600
+      ],
+      [
+        865,
+        607
+      ],
+      [
+        900,
+        602
+      ],
+      [
+        935,
+        586
+      ],
+      [
+        962,
+        562
+      ],
+      [
+        985,
+        560
+      ],
+      [
+        1005,
+        585
+      ],
+      [
+        1030,
+        596
+      ],
+      [
+        1728,
+        600
+      ]
+    ],
+    "casual": [
+      [
+        0,
+        640
+      ],
+      [
+        788,
+        640
+      ],
+      [
+        804,
+        588
+      ],
+      [
+        835,
+        601
+      ],
+      [
+        865,
+        606
+      ],
+      [
+        895,
+        601
+      ],
+      [
+        925,
+        587
+      ],
+      [
+        942,
+        640
+      ],
+      [
+        1728,
+        640
+      ]
+    ]
+  },
+  "neck": [
+    [
+      808,
+      570
+    ],
+    [
+      925,
+      570
+    ],
+    [
+      930,
+      668
+    ],
+    [
+      800,
+      668
+    ]
+  ],
+  "clothes": {
+    "winter": [
+      [
+        [
+          738,
+          586
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          930,
+          595
+        ],
+        [
+          990,
+          572
+        ],
+        [
+          1022,
+          620
+        ],
+        [
+          1015,
+          700
+        ],
+        [
+          985,
+          800
+        ],
+        [
+          970,
+          1000
+        ],
+        [
+          760,
+          1000
+        ],
+        [
+          740,
+          760
+        ],
+        [
+          715,
+          660
+        ],
+        [
+          722,
+          610
+        ]
+      ],
+      [
+        [
+          585,
+          655
+        ],
+        [
+          640,
+          600
+        ],
+        [
+          705,
+          592
+        ],
+        [
+          745,
+          640
+        ],
+        [
+          760,
+          800
+        ],
+        [
+          700,
+          900
+        ],
+        [
+          590,
+          900
+        ],
+        [
+          600,
+          730
+        ]
+      ],
+      [
+        [
+          1010,
+          592
+        ],
+        [
+          1090,
+          600
+        ],
+        [
+          1150,
+          660
+        ],
+        [
+          1140,
+          700
+        ],
+        [
+          1110,
+          760
+        ],
+        [
+          1100,
+          900
+        ],
+        [
+          985,
+          900
+        ],
+        [
+          990,
+          700
+        ]
+      ]
+    ],
+    "casual": []
+  },
+  "eyes": {
+    "centres": [
+      [
+        788,
+        432
+      ],
+      [
+        940,
+        432
+      ]
+    ],
+    "radius": [
+      66,
+      56
+    ],
+    "feather": 14
+  }
+}

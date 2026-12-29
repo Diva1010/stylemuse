@@ -1,0 +1,5 @@
+# Dev tools only (not part of the app)
+rembg[cpu]
+pillow
+numpy
+scipy
