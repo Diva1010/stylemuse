@@ -7,14 +7,17 @@ import { weatherTarget } from "../lib/places";
 import { fetchWeather } from "../lib/weather";
 import { buildWearContext } from "../lib/wearctx";
 import { OutfitCard } from "./OutfitCard";
-import { preferenceText } from "../lib/profile";
+import { normaliseProfile, preferenceText } from "../lib/profile";
 import type { Prefill } from "./HomeView";
-import { Btn, Chip, Thumb, inputCls } from "./ui";
+import { Btn, Thumb } from "./ui";
+import { VibePhoto } from "./PhotoTile";
+import { StylistShortcuts } from "./StylistShortcuts";
+import type { VibeTitle } from "../lib/vibephoto";
 import { useDetailScroll } from "../lib/useDetailScroll";
-import { BackIcon, BookmarkIcon, ChevronRight, HangerBadge, SparkleIcon } from "./icons";
+import { BackIcon, BookmarkIcon, CheckIcon, HangerBadge, SendIcon, SparkleIcon, UserIcon } from "./icons";
 
 // The six visual vibes. Selecting one only selects that style; nothing is written into the text box.
-const VIBES: { title: string; emoji: string; preset: string; tint: string; hint?: string }[] = [
+const VIBES: { title: VibeTitle; emoji: string; preset: string; tint: string; hint?: string }[] = [
   { title: "Chic", emoji: "🕶️", preset: "Chic", tint: "from-[#f6e0e8] to-[#e9cfe0]" },
   { title: "Casual", emoji: "👖", preset: "Effortless Chic", tint: "from-[#e8e1f6] to-[#d6cdee]", hint: "a comfortable casual look that still looks put together" },
   { title: "Elegant", emoji: "💎", preset: "Elegant", tint: "from-[#f9e5d9] to-[#efcdc4]" },
@@ -24,6 +27,25 @@ const VIBES: { title: string; emoji: string; preset: string; tint: string; hint?
 ];
 const VIBE_PRESETS = VIBES.map((v) => v.preset);
 const WEATHER_LABEL = ["Today", "Tomorrow", "In 2 days"];
+// the occasions shown as chips up front; the rest sit behind "More"
+const MAIN_OCCASIONS = [
+  { value: "", label: "Any occasion" },
+  { value: "Date", label: "Dinner Date" },
+  { value: "Work", label: "Work" },
+  { value: "Brunch", label: "Brunch" },
+  { value: "Travel", label: "Travel" },
+];
+const OTHER_OCCASIONS = OCCASIONS.filter((o) => !MAIN_OCCASIONS.some((m) => m.value === o));
+const SUGGESTED = ["Quiet Luxury", "Minimalist"];
+
+// "border-[1px]", not "border": the glass theme repaints buttons with the "border" class, which washes out the selected fill
+function Pill({ on, label, onClick, ariaLabel }: { on: boolean; label: string; onClick: () => void; ariaLabel?: string }) {
+  return (
+    <button type="button" aria-pressed={on} aria-label={ariaLabel} onClick={onClick} className={`h-7 rounded-full border-[1px] px-3 text-xs transition ${on ? "border-brand-dark bg-brand-dark text-white shadow-sm" : "border-brand/20 bg-white text-stone-800 hover:border-brand/50"}`}>
+      {label}
+    </button>
+  );
+}
 
 const FORM_KEY = "stylemuse.stylist";
 interface SavedForm {
@@ -110,6 +132,7 @@ export function StylistView({
   const [occasion, setOccasion] = useState(saved0.occasion);
   const [useWeather, setUseWeather] = useState(false);
   const [moreAes, setMoreAes] = useState(false);
+  const [moreOcc, setMoreOcc] = useState(false);
   const [day, setDay] = useState(0);
   const [count, setCount] = useState(saved0.count);
   const [busy, setBusy] = useState(false);
@@ -127,7 +150,6 @@ export function StylistView({
       /* storage full or blocked: just not remembered */
     }
   }, [request, presets, occasion, count]);
-  const savedCount = useLiveQuery(() => db.outfits.filter((o) => !!o.saved).count(), []);
   const results = useLiveQuery(
     async () => (await db.outfits.bulkGet(resultIds)).filter((o): o is NonNullable<typeof o> => !!o),
     [resultIds],
@@ -256,56 +278,49 @@ export function StylistView({
   }
 
   const showing = view === "results" && !!results && results.length > 0;
+  const aesthetics = normaliseProfile(settings.profile).aesthetics;
+  const rotating = settings.rotationMode !== "off";
+  const otherOccasion = (OTHER_OCCASIONS as readonly string[]).includes(occasion);
+  const extraChips = [...new Set([...presets.filter((p) => !VIBE_PRESETS.includes(p)), ...SUGGESTED])];
 
   return (
-    <section className="mx-auto w-full min-w-0 max-w-xl">
+    <section className={`mx-auto w-full min-w-0 max-w-xl ${showing ? "" : "lg:max-w-none"}`}>
       {!showing && (
-      <div className="min-w-0 space-y-4">
-        <div className="relative flex flex-col items-center pb-1 pt-1 text-center">
+      <div className="min-w-0 space-y-4 lg:space-y-6">
+        <div className="relative flex flex-col items-center gap-3 pt-1 text-center lg:flex-row lg:justify-between lg:text-left">
           {onOpenSaved && (
-            <button type="button" aria-label="Bookmarked looks" title="Saved looks" data-testid="open-saved" onClick={onOpenSaved} className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-white text-brand shadow-sm">
+            <button type="button" aria-label="Bookmarked looks" title="Saved looks" data-testid="open-saved" onClick={onOpenSaved} className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-white text-brand shadow-sm lg:hidden">
               <BookmarkIcon className="h-5 w-5" />
             </button>
           )}
-          <HangerBadge />
-          <h2 className="mt-3 font-display text-[1.6rem] leading-tight">What are you in the mood for?</h2>
-          {planDate && (
-            <p className="mt-1 rounded-lg bg-lavender/40 px-3 py-1.5 text-xs text-brand-dark" data-testid="planning-for">
-              Planning for {new Date(`${planDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}.{" "}
-              <button type="button" className="underline" onClick={() => setPlanDate(null)}>
-                Cancel
-              </button>
-            </p>
-          )}
-          <div className="mt-3 grid w-full grid-cols-3 gap-2" data-testid="stylist-shortcuts">
-            {onOpenSaved && (
-              <button type="button" onClick={onOpenSaved} data-testid="open-saved-tile" aria-label="Saved looks" className="flex flex-col items-center gap-0.5 rounded-2xl bg-white px-2 py-2.5 text-center shadow-sm">
-                <BookmarkIcon className="h-5 w-5 text-brand" />
-                <span className="font-display text-[0.95rem] leading-tight">Saved looks</span>
-                <span className="text-[11px] text-stone-500">{savedCount === undefined ? "" : `${savedCount} ${savedCount === 1 ? "outfit" : "outfits"}`}</span>
-              </button>
-            )}
-            {onOpenStudio && (
-              <button type="button" onClick={onOpenStudio} data-testid="open-studio" className="flex flex-col items-center gap-0.5 rounded-2xl bg-white px-2 py-2.5 text-center shadow-sm">
-                <span aria-hidden className="text-xl">🧩</span>
-                <span className="font-display text-[0.95rem] leading-tight">Mix &amp; Match</span>
-                <span className="text-[11px] text-stone-500">Pick a piece</span>
-              </button>
-            )}
-            {onOpenRotation && (
-              <button type="button" onClick={onOpenRotation} data-testid="open-rotation" className="flex flex-col items-center gap-0.5 rounded-2xl bg-white px-2 py-2.5 text-center shadow-sm">
-                <span aria-hidden className="text-xl">🔁</span>
-                <span className="font-display text-[0.95rem] leading-tight">Rotation builder</span>
-                <span className="text-[11px] text-stone-500">Wear it all</span>
-              </button>
+          <HangerBadge className="lg:!hidden" />
+          <div className="flex flex-col items-center gap-1 lg:items-start">
+            <h2 className="font-display text-[1.6rem] leading-tight">What are you in the mood for?</h2>
+            {planDate && (
+              <p className="rounded-lg bg-lavender/40 px-3 py-1.5 text-xs text-brand-dark" data-testid="planning-for">
+                Planning for {new Date(`${planDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}.{" "}
+                <button type="button" className="underline" onClick={() => setPlanDate(null)}>
+                  Cancel
+                </button>
+              </p>
             )}
           </div>
           {onOpenStyle && (
-            <button type="button" onClick={onOpenStyle} className="mt-1 text-sm text-brand-dark underline">
-              My style profile
+            <button type="button" onClick={onOpenStyle} data-testid="style-profile" className="card flex max-w-full flex-wrap items-center justify-center gap-x-2 px-3 py-1.5 text-[13px]">
+              <UserIcon className="h-4 w-4 text-brand-dark" />
+              <span className="font-semibold">My style profile</span>
+              {aesthetics.length > 0 && (
+                <>
+                  <span aria-hidden className="text-stone-400">•</span>
+                  <span className="max-w-[16rem] truncate text-stone-500">{aesthetics.join(", ")}</span>
+                </>
+              )}
+              <span aria-hidden className="text-stone-400">•</span>
+              <span className="text-brand-dark">Edit profile</span>
             </button>
           )}
         </div>
+        <StylistShortcuts items={items} onOpenSaved={onOpenSaved} onOpenStudio={onOpenStudio} onOpenRotation={onOpenRotation} />
         {pinned && (
           <div className="flex items-center gap-3 rounded-xl border border-stone-300 bg-white p-2">
             <Thumb blob={pinned.thumb} alt={pinned.name} className="h-14 w-14 rounded" />
@@ -319,139 +334,172 @@ export function StylistView({
           </div>
         )}
 
-        <div className="card space-y-3 p-4" data-testid="moods">
-          <div className="flex items-baseline justify-between">
-            <div>
-              <h3 className="font-display text-xl leading-tight">Select your vibe</h3>
-              <p className="text-xs text-stone-500">Choose one or more styles</p>
-            </div>
-            {(presets.length > 0 || request) && (
-              <button type="button" className="text-sm text-stone-600" onClick={() => { setPresets([]); setRequest(""); setOccasion(""); }}>
-                Clear all
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-3 gap-2.5">
-            {VIBES.map((v) => {
-              const on = presets.includes(v.preset);
-              return (
-                <button
-                  key={v.title}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => togglePreset(v.preset)}
-                  className={`relative flex aspect-[4/3] flex-col items-center justify-between rounded-2xl bg-gradient-to-br ${v.tint} px-1 pb-2 pt-2 text-center shadow-sm ring-2 transition hover:-translate-y-0.5 ${on ? "ring-brand" : "ring-transparent"}`}
-                >
-                  {on && <span aria-hidden className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] text-white">✓</span>}
-                  <span aria-hidden className="mt-1 text-3xl leading-none">{v.emoji}</span>
-                  <span className="rounded-full bg-white/85 px-2.5 py-0.5 font-display text-[0.8rem] text-stone-900">{v.title}</span>
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+          <div className="card flex min-w-0 flex-col gap-4 p-4 lg:p-6" data-testid="moods">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display text-xl leading-tight lg:text-[1.4rem]">Select your vibe</h3>
+                <p className="mt-0.5 text-[13px] text-stone-500">Choose one or more aesthetic styles</p>
+              </div>
+              {(presets.length > 0 || request) && (
+                <button type="button" className="shrink-0 text-[13px] text-brand-dark" onClick={() => { setPresets([]); setRequest(""); setOccasion(""); }}>
+                  Clear all
                 </button>
-              );
-            })}
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2.5 lg:gap-4">
+              {VIBES.map((v) => {
+                const on = presets.includes(v.preset);
+                return (
+                  <button
+                    key={v.title}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => togglePreset(v.preset)}
+                    className={`relative flex aspect-[6/7] min-w-0 flex-col overflow-hidden rounded-xl border-2 bg-white text-left shadow-md transition hover:-translate-y-0.5 sm:aspect-[7/6] ${on ? "!border-brand-dark p-[3px]" : "border-transparent"}`}
+                  >
+                    <span className={`relative block min-h-0 w-full grow overflow-hidden ${on ? "rounded-md" : ""}`}>
+                      <VibePhoto title={v.title} emoji={v.emoji} tint={v.tint} settings={settings} />
+                    </span>
+                    <span className="block shrink-0 truncate px-2 py-1.5 text-[13px] font-semibold text-stone-900">{v.title}</span>
+                    {on && (
+                      <span aria-hidden className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border border-white bg-brand-dark text-white">
+                        <CheckIcon className="h-3 w-3" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-auto flex items-center gap-2 rounded-lg border border-brand/20 bg-white px-3 py-1.5 focus-within:border-brand">
+              <SparkleIcon className="h-4 w-4 shrink-0 text-stone-400" />
+              <textarea
+                className="min-w-0 grow resize-none py-1 text-[13px] outline-none [field-sizing:content]"
+                style={{ background: "transparent", boxShadow: "none" }}
+                rows={1}
+                aria-label="Optional styling instructions"
+                value={request}
+                placeholder="Tell me more… e.g. quiet luxury look for a dinner date"
+                onChange={(e) => setRequest(e.target.value)}
+              />
+              <button type="button" aria-label="Send" data-testid="send-request" onClick={go} disabled={busy || !items} className="shrink-0 p-1 text-stone-500 hover:text-brand-dark disabled:opacity-40">
+                <SendIcon className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-          <textarea
-            className={`${inputCls} rounded-2xl py-3`}
-            rows={2}
-            aria-label="Optional styling instructions"
-            value={request}
-            placeholder="Tell me more… e.g. quiet luxury look for a dinner date"
-            onChange={(e) => setRequest(e.target.value)}
-          />
-        </div>
 
-        <div className="card space-y-3 p-4">
-          <h3 className="font-display text-xl leading-tight">Refine your style</h3>
-          <div className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-3 text-sm">
-            <label htmlFor="occ" className="font-medium text-stone-700">Occasion</label>
-            <select id="occ" className={inputCls} value={occasion} onChange={(e) => setOccasion(e.target.value)}>
-              <option value="">Any occasion</option>
-              {OCCASIONS.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-            <span className="font-medium text-stone-700">Looks</span>
-            <div className="flex gap-1.5" role="group" aria-label="Number of looks">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" aria-pressed={count === n} aria-label={`${n} ${n === 1 ? "look" : "looks"}`} onClick={() => setCount(n)} className={`h-9 w-9 rounded-full border text-sm ${count === n ? "border-brand bg-brand text-white" : "border-stone-200 bg-white text-stone-700"}`}>
-                  {n}
-                </button>
-              ))}
+          <div className="card flex min-w-0 flex-col gap-3 p-4 text-[13px] lg:p-6" data-testid="refine">
+            <div>
+              <h3 className="font-display text-xl leading-tight lg:text-[1.4rem]">Refine your style</h3>
+              <p className="mt-0.5 text-stone-500">Tailor your personalized recommendations</p>
             </div>
-            <span className="font-medium leading-tight text-stone-700">
-              Aesthetic <span className="block text-xs font-normal text-stone-500">optional</span>
-            </span>
-            <div className="flex flex-wrap gap-1.5" data-testid="extra-aesthetics">
-              {presets.filter((p) => !VIBE_PRESETS.includes(p)).map((p) => (
-                <button key={p} type="button" aria-label={`Remove ${p}`} onClick={() => togglePreset(p)} className="rounded-full bg-brand-soft px-3 py-1 text-sm text-brand-dark">
-                  {p} ✕
+            <div className="space-y-1.5">
+              <p className="font-semibold">Occasion</p>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Occasion">
+                {MAIN_OCCASIONS.map((o) => (
+                  <Pill key={o.label} label={o.label} on={occasion === o.value} onClick={() => setOccasion(o.value)} />
+                ))}
+                {otherOccasion && !moreOcc && <Pill label={occasion} on onClick={() => setOccasion("")} />}
+                <button type="button" aria-expanded={moreOcc} onClick={() => setMoreOcc((v) => !v)} className="h-7 rounded-full border-[1px] border-dashed border-brand/40 px-3 text-xs text-stone-600">
+                  More
                 </button>
-              ))}
-              <button type="button" aria-expanded={moreAes} onClick={() => setMoreAes((v) => !v)} className="rounded-full border border-stone-200 bg-white px-3 py-1 text-sm text-stone-700">
-                + Add more
-              </button>
+                {moreOcc && OTHER_OCCASIONS.map((o) => <Pill key={o} label={o} on={occasion === o} onClick={() => setOccasion(o)} />)}
+              </div>
             </div>
-            {moreAes && (
-              <div className="col-span-2 flex flex-wrap gap-1.5 rounded-xl bg-stone-50 p-2">
-                {STYLE_PRESETS.filter((p) => !VIBE_PRESETS.includes(p) && !presets.includes(p)).map((p) => (
-                  <Chip key={p} active={false} onClick={() => togglePreset(p)}>
-                    {p}
-                  </Chip>
+            <div className="space-y-1.5">
+              <p className="font-semibold">Number of looks</p>
+              <div className="flex gap-2" role="group" aria-label="Number of looks">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" aria-pressed={count === n} aria-label={`${n} ${n === 1 ? "look" : "looks"}`} onClick={() => setCount(n)} className={`h-7 w-7 rounded-full border-[1px] text-xs ${count === n ? "border-brand-dark bg-brand-dark text-white" : "border-brand/20 bg-white text-stone-800"}`}>
+                    {n}
+                  </button>
                 ))}
               </div>
-            )}
-            <label htmlFor="wx" className="font-medium leading-tight text-stone-700">
-              Weather <span className="block text-xs font-normal text-stone-500">optional</span>
-            </label>
-            <select
-              id="wx"
-              className={inputCls}
-              value={useWeather ? String(day) : "off"}
-              onChange={(e) => {
-                const v = e.target.value;
-                setUseWeather(v !== "off");
-                if (v !== "off") setDay(Number(v));
-              }}
-            >
-              <option value="off">Any weather</option>
-              {WEATHER_LABEL.map((l, i) => (
-                <option key={l} value={i}>
-                  {l}{settings.city ? ` in ${settings.city}` : " (set location on Home)"}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5 border-t border-stone-100 pt-3 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="rot-mode" className="font-medium text-stone-700">
-                Rotate my wardrobe
-              </label>
-              <select id="rot-mode" className="rounded-xl border border-stone-200 bg-white px-2 py-1" value={settings.rotationMode} onChange={(e) => onSettings({ ...settings, rotationMode: e.target.value as Settings["rotationMode"] })}>
-                <option value="off">Off</option>
-                <option value="soft">Soft (prefer unworn)</option>
-                <option value="hard">Hard (never repeat)</option>
-              </select>
             </div>
-            {settings.rotationMode !== "off" && (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="rot-days" className="text-stone-600">
-                    Don't repeat tops, bottoms or dresses worn in the last
-                  </label>
-                  <DaysInput id="rot-days" value={settings.rotationDays} onChange={(n) => onSettings({ ...settings, rotationDays: n })} />
-                  <span className="text-stone-600">days</span>
-                  {[7, 30, 180].map((d) => (
-                    <button key={d} className="text-xs text-stone-500 underline" onClick={() => onSettings({ ...settings, rotationDays: d })}>
-                      {d === 7 ? "1 week" : d === 30 ? "1 month" : "6 months"}
-                    </button>
+            <div className="space-y-1.5">
+              <p className="font-semibold">
+                Aesthetic <span className="font-normal text-stone-500">(optional)</span>
+              </p>
+              <div className="flex flex-wrap gap-2" data-testid="extra-aesthetics">
+                {extraChips.map((p) => (
+                  <Pill key={p} label={p} on={presets.includes(p)} onClick={() => togglePreset(p)} />
+                ))}
+                <button type="button" aria-expanded={moreAes} onClick={() => setMoreAes((v) => !v)} className="h-7 rounded-full border-[1px] border-dashed border-brand/40 px-3 text-xs text-stone-600">
+                  + Add more
+                </button>
+              </div>
+              {moreAes && (
+                <div className="flex flex-wrap gap-2 rounded-xl bg-stone-50 p-2">
+                  {STYLE_PRESETS.filter((p) => !VIBE_PRESETS.includes(p) && !extraChips.includes(p)).map((p) => (
+                    <Pill key={p} label={p} on={false} onClick={() => togglePreset(p)} />
                   ))}
                 </div>
-                <p className="text-xs text-stone-500">
-                  {settings.rotationMode === "hard"
-                    ? "Hard: only pieces not worn in that time. A small wardrobe reuses the longest-unworn pieces and says so."
-                    : "Soft: asked to avoid recently worn pieces, but may reuse them. Exact repeats of a worn look are always blocked."}
-                </p>
-              </>
-            )}
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-semibold">
+                Weather <span className="font-normal text-stone-500">(optional)</span>
+              </p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Weather">
+                <Pill label="Any weather" on={!useWeather} onClick={() => setUseWeather(false)} />
+                {WEATHER_LABEL.map((l, i) => (
+                  <Pill key={l} label={l} on={useWeather && day === i} onClick={() => { setUseWeather(true); setDay(i); }} />
+                ))}
+              </div>
+              {useWeather && <p className="text-xs text-stone-500">{settings.city ? `Forecast for ${settings.city}` : "Set your location on Home to use the forecast."}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-semibold">Rotate my wardrobe</p>
+              <div className="flex items-center gap-2">
+                <button type="button" role="switch" aria-checked={rotating} aria-label="Rotate my wardrobe" onClick={() => onSettings({ ...settings, rotationMode: rotating ? "off" : "soft" })} className={`flex h-5 w-9 items-center rounded-full p-0.5 transition ${rotating ? "justify-end bg-brand-dark" : "justify-start bg-stone-300"}`}>
+                  <span className="block h-4 w-4 rounded-full shadow" style={{ background: "#fff" }} />
+                </button>
+                <span>{rotating ? "On" : "Off"}</span>
+              </div>
+              {rotating && (
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Rotation strength">
+                    <Pill label="Soft (prefer unworn)" on={settings.rotationMode === "soft"} onClick={() => onSettings({ ...settings, rotationMode: "soft" })} />
+                    <Pill label="Hard (never repeat)" on={settings.rotationMode === "hard"} onClick={() => onSettings({ ...settings, rotationMode: "hard" })} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor="rot-days" className="text-stone-600">
+                      Don't repeat tops, bottoms or dresses worn in the last
+                    </label>
+                    <DaysInput id="rot-days" value={settings.rotationDays} onChange={(n) => onSettings({ ...settings, rotationDays: n })} />
+                    <span className="text-stone-600">days</span>
+                    {[7, 30, 180].map((d) => (
+                      <button key={d} type="button" className="text-xs text-stone-500 underline" onClick={() => onSettings({ ...settings, rotationDays: d })}>
+                        {d === 7 ? "1 week" : d === 30 ? "1 month" : "6 months"}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-stone-500">
+                    {settings.rotationMode === "hard"
+                      ? "Hard: only pieces not worn in that time. A small wardrobe reuses the longest-unworn pieces and says so."
+                      : "Soft: asked to avoid recently worn pieces, but may reuse them. Exact repeats of a worn look are always blocked."}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-auto space-y-2 pt-1">
+              {!settings.apiKey && <p className="text-xs text-amber-800">Add your Gemini API key in Settings first.</p>}
+              {note && <p className="text-xs text-stone-600">{note}</p>}
+              {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+              <button
+                type="button"
+                aria-label="Style me"
+                onClick={go}
+                disabled={busy || !items}
+                className="flex w-full flex-col items-center rounded-lg bg-brand-dark px-6 py-2 text-white shadow-lg shadow-brand/30 transition hover:brightness-110 disabled:opacity-50"
+              >
+                <span className="text-[15px] font-semibold">
+                  {busy ? "Styling…" : "Style Me"} <span aria-hidden className="ml-1">→</span>
+                </span>
+                <span className="text-xs text-white/80">Create outfits from your wardrobe</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -470,21 +518,6 @@ export function StylistView({
           <p className="text-xs text-stone-500">Using your existing wardrobe</p>
         </div>
 
-        {!settings.apiKey && <p className="text-xs text-amber-800">Add your Gemini API key in Settings first.</p>}
-        {note && <p className="text-xs text-stone-600">{note}</p>}
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-        <button
-          type="button"
-          aria-label="Style me"
-          onClick={go}
-          disabled={busy || !items}
-          className="flex w-full flex-col items-center rounded-full bg-brand px-6 py-3 text-white shadow-lg shadow-brand/30 transition hover:bg-brand-dark disabled:opacity-50"
-        >
-          <span className="flex items-center gap-2 text-lg font-medium">
-            <SparkleIcon className="h-5 w-5" aria-hidden /> {busy ? "Styling…" : "Style Me"} <span aria-hidden>→</span>
-          </span>
-          <span className="text-xs text-white/80">Create outfits from your wardrobe</span>
-        </button>
       </div>
       )}
       {showing && (

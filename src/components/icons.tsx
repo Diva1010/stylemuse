@@ -40,3 +40,5 @@ export function HangerBadge({ className = "" }: { className?: string }) {
     </span>
   );
 }
+export const ShuffleIcon = (p: P) => base(<><path d="M16 4h4v4M4 20 20 4M16 20h4v-4M14.500 14.500 20 20M4 4l5 5" /></>, p);
+export const RefreshIcon = (p: P) => base(<><path d="M19.500 9A8 8 0 0 0 5 8M4.500 15A8 8 0 0 0 19 16" /><path d="M19.500 4v5h-5M4.500 20v-5h5" /></>, p);

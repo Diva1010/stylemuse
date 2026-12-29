@@ -4,6 +4,7 @@ import { cachedPhoto, photoFor, type Photo } from "../lib/pexels";
 import { audienceWord, cachedProduct, pieceQuery, productFor, type Product } from "../lib/products";
 import { normaliseProfile } from "../lib/profile";
 import { cachedTrendImage, trendImageFor, type TrendImage } from "../lib/trendimage";
+import { vibeQuery, type VibeTitle } from "../lib/vibephoto";
 import type { Settings } from "../types";
 
 /** The photo for a search, or undefined while it loads / when there is no key / when it could not be fetched. */
@@ -141,5 +142,39 @@ export function TrendPhoto({ trend, settings }: { trend: CuratedTrend; settings:
     <div className="absolute inset-0 bg-gradient-to-br from-[#f6e0e8] via-[#efe3d5] to-[#e8e1f6]" data-testid="trend-art" data-photo={show ? "yes" : "no"}>
       {show && <img src={img!.image} alt={img!.title || trend.name} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />}
     </div>
+  );
+}
+
+/** A real photo for a "Select your vibe" tile, from the same search and cache as the trend cards. The wash and emoji stay when there is none. */
+export function VibePhoto({ title, emoji, tint, settings }: { title: VibeTitle; emoji: string; tint: string; settings: Pick<Settings, "shopKey" | "shopUrl" | "profile"> }) {
+  const key = (settings.shopKey ?? "").trim();
+  const query = vibeQuery(title, normaliseProfile(settings.profile).lens ?? "all");
+  const [img, setImg] = useState<TrendImage | null | undefined>(() => (key ? cachedTrendImage(query) : undefined));
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setBroken(false);
+    if (!key) {
+      setImg(undefined);
+      return;
+    }
+    let live = true;
+    const hit = cachedTrendImage(query);
+    if (hit !== undefined) setImg(hit);
+    else {
+      setImg(undefined);
+      trendImageFor(key, query, settings.shopUrl)
+        .then((v) => live && setImg(v))
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [key, query, settings.shopUrl]);
+  const show = !!img && !broken;
+  return (
+    <span className={`absolute inset-0 flex items-center justify-center bg-gradient-to-br ${tint}`} data-testid="vibe-photo" data-photo={show ? "yes" : "no"}>
+      <span aria-hidden className="text-3xl leading-none">{emoji}</span>
+      {show && <img src={img!.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover object-top" />}
+    </span>
   );
 }

@@ -9,7 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "e2e": "node e2e/character.mjs"
+    "e2e": "node e2e/character.mjs && node e2e/stylist.mjs"
   },
   "keywords": [],
   "author": "",
