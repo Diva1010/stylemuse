@@ -30,7 +30,16 @@ async function locate(target: string | Place, fetchImpl: typeof fetch): Promise<
   return loc;
 }
 
-export async function fetchWeather(city: string | Place, dayIdx: number, fetchImpl: typeof fetch = fetch): Promise<string> {
+/** One day's forecast as numbers (°F, mph), plus the same text `fetchWeather` returns. */
+export interface DayForecast {
+  hi: number;
+  lo: number;
+  rain: number; // % chance
+  wind: number;
+  text: string;
+}
+
+export async function fetchDay(city: string | Place, dayIdx: number, fetchImpl: typeof fetch = fetch): Promise<DayForecast> {
   const loc = await locate(city, fetchImpl);
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}` +
@@ -40,7 +49,18 @@ export async function fetchWeather(city: string | Place, dayIdx: number, fetchIm
   if (!w.ok) throw new Error("Weather lookup failed (forecast)");
   const wj = await w.json();
   if (!wj?.daily) throw new Error("Weather lookup returned no data");
-  return `${loc.name}: ${summariseWeather(wj.daily as Daily, dayIdx)}`;
+  const d = wj.daily as Daily;
+  return {
+    hi: Math.round(d.temperature_2m_max[dayIdx]),
+    lo: Math.round(d.temperature_2m_min[dayIdx]),
+    rain: Math.round(d.precipitation_probability_max[dayIdx] ?? 0),
+    wind: Math.round(d.wind_speed_10m_max[dayIdx] ?? 0),
+    text: `${loc.name}: ${summariseWeather(d, dayIdx)}`,
+  };
+}
+
+export async function fetchWeather(city: string | Place, dayIdx: number, fetchImpl: typeof fetch = fetch): Promise<string> {
+  return (await fetchDay(city, dayIdx, fetchImpl)).text;
 }
 
 /** Per-date summaries for the next `days` days (Open-Meteo forecasts up to 16). Keys are YYYY-MM-DD in the place's own time zone. */

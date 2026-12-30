@@ -366,3 +366,8 @@ html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20
 @keyframes wt-swirl { to { stroke-dashoffset: -340; } }
 @media (prefers-reduced-motion: reduce) { .wt-whirl { display: none; } }
 
+
+/* Home's two columns: from 1280 px, leave the winter person and lamp room on the left. */
+@media (min-width: 1280px) {
+  html[data-theme="winter"] .home-columns { margin-left: max(0px, calc(180px - max(0px, (100vw - 1152px) / 2))); }
+}

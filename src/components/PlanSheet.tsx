@@ -20,6 +20,8 @@ export function PlanSheet({
   onSave,
   onAi,
   onCreate,
+  chooseOnly = false,
+  replacing = false,
 }: {
   date: string;
   dayName: string;
@@ -33,6 +35,9 @@ export function PlanSheet({
   onSave: (outfitId: string, occasion: string, note: string) => void | Promise<void>;
   onAi: (occasion: string, note: string) => void | Promise<void>;
   onCreate: (occasion: string, note: string) => void;
+  /** Only "pick a look": used when the caller already knows which one. */
+  chooseOnly?: boolean;
+  replacing?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>("choose");
   const [occasion, setOccasion] = useState(current?.occasion ?? "");
@@ -77,11 +82,14 @@ export function PlanSheet({
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {tab("choose", "Choose from wardrobe")}
-          {tab("ai", "Get AI suggestion")}
-          {tab("create", "Create new look")}
-        </div>
+        {!chooseOnly && (
+          <div className="flex flex-wrap gap-2">
+            {tab("choose", "Choose from wardrobe")}
+            {tab("ai", "Get AI suggestion")}
+            {tab("create", "Create new look")}
+          </div>
+        )}
+        {replacing && <p className="text-sm text-amber-800">This replaces the look already planned for that day.</p>}
 
         {mode === "choose" &&
           (sorted.length === 0 ? (

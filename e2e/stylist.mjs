@@ -135,9 +135,10 @@ try {
     assert.ok(await noSideScroll(page), `no horizontal scroll at ${width} with rotation on`);
     await page.click('[role="switch"]');
 
+    const asked = gemini.length; // Home's Style Deck makes a request of its own
     await page.click('button[aria-label="Style me"]');
     await page.waitForFunction(() => document.body.textContent.includes("mocked stylist"), { timeout: 15000 });
-    assert.ok(gemini.length >= 1, "Style Me starts a request");
+    assert.ok(gemini.length > asked, "Style Me starts a request");
     const before = gemini.length;
     await page.click('button[aria-label="Send"]');
     for (let t = 0; t < 100 && gemini.length === before; t++) await wait(100);
