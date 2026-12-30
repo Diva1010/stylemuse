@@ -369,3 +369,8 @@ html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20
 
 /* Walk-In Closet rail: with reduced motion a turned piece fades in instead of swinging round. */
 @keyframes closet-fade { from { opacity: 0.35; } to { opacity: 1; } }
+
+/* Home's two columns: from 1280 px, leave the winter person and lamp room on the left. */
+@media (min-width: 1280px) {
+  html[data-theme="winter"] .home-columns { margin-left: max(0px, calc(180px - max(0px, (100vw - 1152px) / 2))); }
+}

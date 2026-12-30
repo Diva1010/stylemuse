@@ -6,7 +6,8 @@ import { db } from "../db";
 import { homeSummary } from "../lib/home";
 import { normaliseProfile } from "../lib/profile";
 import { weatherTarget } from "../lib/places";
-import { fetchWeather } from "../lib/weather";
+import { fetchDay, type DayForecast } from "../lib/weather";
+import { StyleDeck, useFitsWindow } from "./deck/StyleDeck";
 import { daysBetween, localDate } from "../lib/wear";
 import type { Outfit, Settings, WardrobeItem } from "../types";
 import { LookBoard } from "./LookBoard";
@@ -159,6 +160,21 @@ export function LinkTile({ icon, title, sub, onClick, label }: { icon: React.Rea
   return <Banner icon={icon} title={title} sub={sub} onClick={onClick} label={label} />;
 }
 
+/** Two columns from this width. */
+const WIDE = "(min-width: 1024px)";
+const WEATHER_WAIT = 8000;
+
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const m = window.matchMedia(WIDE);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
+
 export function HomeView({
   settings,
   onQuickStyle,
@@ -170,6 +186,8 @@ export function HomeView({
   onOpen,
   onOpenCategory,
   onSettings,
+  onOpenSettings,
+  onStyleLook,
   focusId,
   onFocused,
 }: {
@@ -183,6 +201,8 @@ export function HomeView({
   onOpen: (tab: "wardrobe" | "stylist" | "plan" | "gaps" | "style") => void;
   onOpenCategory: (id: string) => void;
   onSettings: (s: Settings) => void;
+  onOpenSettings: () => void;
+  onStyleLook: (pinId: string, prefill: Prefill) => void;
   /** Collection last opened: scrolled back into view when Home returns. */
   focusId?: string | null;
   onFocused?: () => void;
@@ -190,24 +210,34 @@ export function HomeView({
   const items = useLiveQuery(() => db.items.toArray(), []);
   const wears = useLiveQuery(() => db.wears.toArray(), []);
   const outfits = useLiveQuery(() => db.outfits.toArray(), []);
-  const [weather, setWeather] = useState("");
   const [locating, setLocating] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const city = settings.city.trim();
   const cityKey = `${city}|${settings.cityPlace?.lat ?? ""}`;
 
+  // today's forecast, tagged with the place it is for, so a change of city is never read as the old city's weather
+  const weatherFor = settings.weatherEnabled !== false && city ? cityKey : "";
+  const [got, setGot] = useState<{ for: string; day: DayForecast | null }>({ for: "", day: null });
   useEffect(() => {
+    if (!weatherFor) return;
     let live = true;
-    setWeather("");
-    if (city && settings.weatherEnabled !== false)
-      fetchWeather(weatherTarget(city, settings.cityPlace), 0)
-        .then((w) => live && setWeather(w))
-        .catch(() => undefined); // a weather hiccup shouldn't touch the dashboard
+    const done = (day: DayForecast | null) => live && setGot({ for: weatherFor, day });
+    const giveUp = setTimeout(() => done(null), WEATHER_WAIT);
+    fetchDay(weatherTarget(city, settings.cityPlace), 0)
+      .then(done)
+      .catch(() => done(null)) // a weather hiccup shouldn't touch the dashboard
+      .finally(() => clearTimeout(giveUp));
     return () => {
       live = false;
+      clearTimeout(giveUp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cityKey, settings.weatherEnabled]);
+  }, [weatherFor]);
+  const weatherReady = !weatherFor || got.for === weatherFor;
+  const forecast = weatherFor && got.for === weatherFor ? got.day : null;
+  const weather = forecast?.text ?? "";
+  const wide = useWide();
+  const sticky = useFitsWindow();
 
   const today = localDate();
   const trips = useLiveQuery(() => db.trips.toArray(), []);
@@ -233,6 +263,10 @@ export function HomeView({
     .filter((x) => x.d >= 0 && x.d <= 30)
     .sort((a, b) => a.d - b.d)[0];
 
+  const deck = (
+    <StyleDeck settings={settings} items={items} wears={wears ?? []} onOpenLook={onOpenLook} forecast={forecast} weatherReady={weatherReady} onSettings={onOpenSettings} onAddClothes={() => onOpen("wardrobe")} onStyleLook={onStyleLook} />
+  );
+
   if (items.length === 0)
     return (
       <div className="space-y-4">
@@ -241,12 +275,14 @@ export function HomeView({
           <p className="font-display text-xl text-stone-800">Welcome to StyleMuse</p>
           <p className="mt-1 text-sm">Add photos of your clothes in My Wardrobe, then come back here for quick looks and ideas.</p>
         </div>
+        {deck}
         {locating && <LocationSheet settings={settings} onChange={onSettings} onClose={() => setLocating(false)} />}
       </div>
     );
 
   return (
-    <section className="flex flex-col gap-6 lg:mx-auto lg:max-w-4xl">
+    <section className="home-columns flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start xl:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
       <div className="order-1 lg:order-none">
         <Hero onOpen={onOpen} empty={false} greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} />
       </div>
@@ -321,6 +357,12 @@ export function HomeView({
           ))}
         </div>
       )}
+
+      </div>
+      {/* under the hero on narrow screens; its own column beside everything from 1024 px */}
+      <div ref={sticky.ref} className={`order-2 min-w-0 lg:order-none ${wide && sticky.fits ? "lg:sticky lg:top-4" : ""}`} data-testid="deck-column">
+        {deck}
+      </div>
 
       {locating && <LocationSheet settings={settings} onChange={onSettings} onClose={() => setLocating(false)} />}
     </section>

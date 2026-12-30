@@ -102,7 +102,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
       }
     };
     const mine = (target: EventTarget | null, x: number, y: number) =>
-      e.overBall(x, y) || (y >= layout.current.surfaceY - 24 * layout.current.sc && !(target as Element | null)?.closest?.(PAGE_CONTROLS));
+      !(target as Element | null)?.closest?.(PAGE_CONTROLS) && (e.overBall(x, y) || y >= layout.current.surfaceY - 24 * layout.current.sc);
     let dragging = false;
     const down = (ev: PointerEvent) => {
       if (ev.button !== 0 || !mine(ev.target, ev.clientX, ev.clientY)) return;
@@ -244,7 +244,8 @@ export function WinterScene({ lens }: { lens: Lens }) {
         </div>
       )}
       <canvas ref={front} className="pointer-events-none fixed left-0 top-0 z-30" aria-hidden />
-      {look && !drag && (
+      {/* in two columns without a gutter the person is behind the page, and this button would sit on top of it */}
+      {look && !drag && !(L.W >= 1024 && column && column[0] < L.person.left + L.person.w) && (
         <button
           type="button"
           onClick={() => changeTo(null)}

@@ -115,6 +115,24 @@ export interface Trip {
   createdAt: number;
 }
 
+export type ChallengeType = "unworn" | "weather" | "colour" | "three" | "occasion";
+
+/** One Daily Challenge per local day. `outfitId` marks it done. */
+export interface Challenge {
+  date: string; // YYYY-MM-DD, primary key
+  type: ChallengeType;
+  itemIds: string[]; // the picks while building, then the pieces of the saved look
+  outfitId?: string;
+  heroId?: string;
+  /** Why that piece: the banner says the same. */
+  heroWhy?: "idle" | "least-worn" | "favourite" | "any";
+  idleDays?: number;
+  neverWorn?: boolean;
+  bannedId?: string; // the go-to shoes, off limits
+  colours?: [string, string];
+  occasion?: string;
+}
+
 export interface WearLog {
   id: string;
   date: string; // local calendar day, YYYY-MM-DD

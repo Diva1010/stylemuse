@@ -9,7 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "e2e": "node e2e/character.mjs && node e2e/stylist.mjs && node e2e/closet.mjs"
+    "e2e": "node e2e/character.mjs && node e2e/stylist.mjs && node e2e/closet.mjs && node e2e/deck.mjs && node e2e/challenge.mjs"
   },
   "keywords": [],
   "author": "",
@@ -20,6 +20,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "^31.0.1",
     "puppeteer-core": "^26.3.0",
     "tailwindcss": "^4.3.5",

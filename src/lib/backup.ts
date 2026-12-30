@@ -1,6 +1,6 @@
 import { db } from "../db";
 import type { CalEvent } from "./ics";
-import type { Collection, Outfit, PlanDay, Trip, WardrobeItem, WearLog } from "../types";
+import type { Challenge, Collection, Outfit, PlanDay, Trip, WardrobeItem, WearLog } from "../types";
 import { base64ToBlob, blobToBase64 } from "./image";
 
 type PackedItem = Omit<WardrobeItem, "image" | "thumb" | "original"> & {
@@ -23,6 +23,7 @@ export interface BackupFile {
   plans?: PlanDay[];
   trips?: Trip[];
   events?: CalEvent[];
+  challenges?: Challenge[]; // absent in backups made before the Daily Challenge
 }
 
 export async function exportBackup(opts: { includeOriginals?: boolean } = {}): Promise<Blob> {
@@ -49,6 +50,7 @@ export async function exportBackup(opts: { includeOriginals?: boolean } = {}): P
     plans: await db.plans.toArray(),
     trips: await db.trips.toArray(),
     events: await db.events.toArray(),
+    challenges: await db.challenges.toArray(),
   };
   return new Blob([JSON.stringify(file)], { type: "application/json" });
 }
@@ -73,7 +75,8 @@ export async function importBackup(file: BackupFile): Promise<{ items: number; o
   const plans = Array.isArray(file.plans) ? file.plans : [];
   const trips = Array.isArray(file.trips) ? file.trips : [];
   const events = Array.isArray(file.events) ? file.events : [];
-  await db.transaction("rw", [db.items, db.outfits, db.wears, db.collections, db.plans, db.trips, db.events], async () => {
+  const challenges = Array.isArray(file.challenges) ? file.challenges : [];
+  await db.transaction("rw", [db.items, db.outfits, db.wears, db.collections, db.plans, db.trips, db.events, db.challenges], async () => {
     await db.items.bulkPut(items);
     await db.outfits.bulkPut(file.outfits);
     await db.wears.bulkPut(wears);
@@ -81,6 +84,11 @@ export async function importBackup(file: BackupFile): Promise<{ items: number; o
     await db.plans.bulkPut(plans);
     await db.trips.bulkPut(trips);
     await db.events.bulkPut(events);
+    // a day finished here is never turned back into an unfinished one
+    for (const c of challenges) {
+      if (!c.outfitId && (await db.challenges.get(c.date))?.outfitId) continue;
+      await db.challenges.put(c);
+    }
   });
   return { items: items.length, outfits: file.outfits.length };
 }

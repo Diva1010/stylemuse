@@ -137,6 +137,12 @@ export default function App() {
           }}
           onOpen={(x) => setTab(x)}
           onSettings={setSettings}
+          onOpenSettings={() => setTab("settings")}
+          onStyleLook={(id, p) => {
+            setPinnedId(id);
+            setPrefill(p);
+            setTab("stylist");
+          }}
           focusId={catId}
           onFocused={() => setCatId(null)}
           onOpenCategory={(id) => {
