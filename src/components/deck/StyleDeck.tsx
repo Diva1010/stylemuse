@@ -10,15 +10,18 @@ import { localDate } from "../../lib/wear";
 import { buildWearContext } from "../../lib/wearctx";
 import { weatherChecks, weatherChip } from "../../lib/weathercheck";
 import type { DayForecast } from "../../lib/weather";
-import type { Outfit, Settings, WardrobeItem } from "../../types";
+import type { Outfit, Settings, WardrobeItem, WearLog } from "../../types";
 import type { Prefill } from "../HomeView";
 import { DeckCard, TINTS } from "./DeckCard";
 import { FlatLay } from "./FlatLay";
+import { DailyChallenge } from "./DailyChallenge";
 import { dayName, ScheduleFlow } from "./ScheduleFlow";
 
 export interface StyleDeckProps {
   settings: Settings;
   items: WardrobeItem[];
+  wears: WearLog[];
+  onOpenLook: (id: string) => void;
   forecast: DayForecast | null;
   /** False while today's forecast is still on its way: nothing is generated until then. */
   weatherReady: boolean;
@@ -54,7 +57,7 @@ function Panel({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-2 py-6 text-center text-sm text-stone-600">{children}</div>;
 }
 
-export function StyleDeck({ settings, items, forecast, weatherReady, onSettings, onAddClothes, onStyleLook }: StyleDeckProps) {
+export function StyleDeck({ settings, items, wears, onOpenLook, forecast, weatherReady, onSettings, onAddClothes, onStyleLook }: StyleDeckProps) {
   const [tab, setTab] = useState<"curated" | "challenge">("curated");
   const lens = normaliseProfile(settings.profile).lens ?? "all";
   const key = deckKey(localDate(), settings.city, lens);
@@ -115,9 +118,7 @@ export function StyleDeck({ settings, items, forecast, weatherReady, onSettings,
       </div>
       <div role="tabpanel" id="deck-panel" aria-labelledby={`deck-tab-${tab}`}>
         {tab === "challenge" ? (
-          <Panel>
-            <p data-testid="deck-challenge">Coming next</p>
-          </Panel>
+          <DailyChallenge settings={settings} items={items} wears={wears} forecast={forecast} weatherReady={weatherReady} onAddClothes={onAddClothes} onOpenLook={onOpenLook} />
         ) : blocker ? (
           <Panel>
             <p>{blocker}</p>

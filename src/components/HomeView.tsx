@@ -264,7 +264,7 @@ export function HomeView({
     .sort((a, b) => a.d - b.d)[0];
 
   const deck = (
-    <StyleDeck settings={settings} items={items} forecast={forecast} weatherReady={weatherReady} onSettings={onOpenSettings} onAddClothes={() => onOpen("wardrobe")} onStyleLook={onStyleLook} />
+    <StyleDeck settings={settings} items={items} wears={wears ?? []} onOpenLook={onOpenLook} forecast={forecast} weatherReady={weatherReady} onSettings={onOpenSettings} onAddClothes={() => onOpen("wardrobe")} onStyleLook={onStyleLook} />
   );
 
   if (items.length === 0)

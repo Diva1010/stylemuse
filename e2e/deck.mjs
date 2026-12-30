@@ -291,7 +291,7 @@ try {
 
     // the other tab
     await press(page, "Daily Challenge");
-    assert.match(await textOf(page, '[data-testid="deck-challenge"]'), /Coming next/);
+    await page.waitForSelector('[data-testid="challenge"]');
     await press(page, "AI Curated (3)");
 
     // Style Me pins the main piece and names the rest

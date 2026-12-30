@@ -1,6 +1,6 @@
 import { THEMES, themeOf } from "../themes";
 import { useRef, useState } from "react";
-import { db } from "../db";
+import { clearAllData } from "../db";
 import { DEFAULT_SETTINGS, type Settings } from "../types";
 import { clearCalendarMeta } from "../lib/calendar";
 import { exportBackup, importBackup, parseBackup } from "../lib/backup";
@@ -127,13 +127,7 @@ export function SettingsView({ settings, onChange, onOpen }: { settings: Setting
             variant="danger"
             onClick={async () => {
               if (confirm("Delete ALL items and looks from this browser? Export a backup first.")) {
-                await db.items.clear();
-                await db.outfits.clear();
-                await db.wears.clear();
-                await db.collections.clear();
-                await db.plans.clear();
-                await db.trips.clear();
-                await db.events.clear();
+                await clearAllData();
                 clearCalendarMeta();
                 for (const k of ["stylemuse.trends", "stylemuse.gaps"]) {
                   try {

@@ -100,7 +100,7 @@ export function styleRequest(pieces: WardrobeItem[], pinned: WardrobeItem): stri
   return rest.length ? `Keep these pieces too: ${rest.join(", ")}` : "";
 }
 
-const isBag = (i: WardrobeItem) => /\b(bags?|tote|clutch|purse|handbag|backpack|briefcase|crossbody)\b/i.test(`${i.subcategory} ${i.name}`);
+export const isBag = (i: WardrobeItem) => /\b(bags?|tote|clutch|purse|handbag|backpack|briefcase|crossbody)\b/i.test(`${i.subcategory} ${i.name}`);
 const COLD_ACCESSORY = /\b(scarf|scarves|beanie|gloves?|mittens?|hat|shawl)\b/i;
 const RAIN_ACCESSORY = /\b(umbrella)\b/i;
 

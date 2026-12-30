@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { CalEvent } from "./lib/ics";
-import type { Collection, Outfit, PlanDay, Trip, Settings, WardrobeItem, WearLog } from "./types";
+import type { Challenge, Collection, Outfit, PlanDay, Trip, Settings, WardrobeItem, WearLog } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 import { normaliseProfile } from "./lib/profile";
 
@@ -12,6 +12,7 @@ class StyleMuseDB extends Dexie {
   plans!: EntityTable<PlanDay, "date">;
   trips!: EntityTable<Trip, "id">;
   events!: EntityTable<CalEvent, "id">;
+  challenges!: EntityTable<Challenge, "date">;
 
   constructor() {
     super("stylemuse");
@@ -47,10 +48,26 @@ class StyleMuseDB extends Dexie {
       trips: "id, createdAt",
       events: "id, date",
     });
+    // adds one table; nothing already stored is touched
+    this.version(6).stores({
+      items: "id, category, favourite, createdAt",
+      outfits: "id, saved, createdAt",
+      wears: "id, date, outfitId, createdAt",
+      collections: "id, createdAt",
+      plans: "date, outfitId",
+      trips: "id, createdAt",
+      events: "id, date",
+      challenges: "date",
+    });
   }
 }
 
 export const db = new StyleMuseDB();
+
+/** "Delete all data" in Settings. */
+export async function clearAllData() {
+  await Promise.all(db.tables.map((t) => t.clear()));
+}
 
 const SETTINGS_KEY = "stylemuse.settings";
 
