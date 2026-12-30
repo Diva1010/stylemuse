@@ -366,3 +366,6 @@ html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20
 @keyframes wt-swirl { to { stroke-dashoffset: -340; } }
 @media (prefers-reduced-motion: reduce) { .wt-whirl { display: none; } }
 
+
+/* Walk-In Closet rail: with reduced motion a turned piece fades in instead of swinging round. */
+@keyframes closet-fade { from { opacity: 0.35; } to { opacity: 1; } }

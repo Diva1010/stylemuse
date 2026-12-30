@@ -6,6 +6,9 @@ import { NO_FILTERS, activeFilterCount, addedRecently, facets, matchesFilters, t
 import { isNeglected, localDate, wearLabel, wearStats } from "../lib/wear";
 import { CATEGORIES, type Settings, type WardrobeItem } from "../types";
 import { AddItems } from "./AddItems";
+import { ClosetRoom } from "./closet/ClosetRoom";
+import { closetSet } from "../lib/closet";
+import { normaliseProfile } from "../lib/profile";
 import { ItemEditor } from "./ItemEditor";
 import { PhotoSettings } from "./PhotoSettings";
 import { Btn, Chip, Thumb, inputCls } from "./ui";
@@ -19,6 +22,16 @@ const CAT_UI: Record<string, { label: string; icon: (p: { className?: string }) 
   shoes: { label: "Shoes", icon: ShoeIcon },
   accessory: { label: "Accessories", icon: BagIcon },
   other: { label: "Other", icon: SparkleIcon },
+};
+
+const VIEW_KEY = "stylemuse.wardrobeView";
+type View = "walkin" | "grid";
+const savedView = (): View => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "walkin";
+  } catch {
+    return "walkin";
+  }
 };
 
 export function WardrobeView({
@@ -46,6 +59,16 @@ export function WardrobeView({
   const [q, setQ] = useState("");
   const [favOnly, setFavOnly] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<View>(savedView);
+  const [finding, setFinding] = useState(false); // search and filters, opened from Walk-in
+  const chooseView = (v: View) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* not remembered */
+    }
+  };
   const [photos, setPhotos] = useState(!!photosOpen);
   useEffect(() => {
     if (photosOpen) {
@@ -85,16 +108,32 @@ export function WardrobeView({
   const editing: WardrobeItem | undefined = items?.find((i) => i.id === editId);
   const review = (items ?? []).filter((i) => i.needsReview).length;
 
+  const walkIn = view === "walkin";
+  const narrowed = !!q.trim() || favOnly || idle || fresh || nFilters > 0 || cat !== "all";
+  const controls = !walkIn || finding;
+  // in Walk-in, a search or filter swaps the room for the matching pieces
+  const grid = !walkIn || (finding && narrowed);
+  const closeFinding = () => {
+    setFinding(false);
+    setQ("");
+    setFavOnly(false);
+    setIdle(false);
+    setFresh(false);
+    setFilters(NO_FILTERS);
+    setShowFilters(false);
+    setCat("all");
+  };
+
   return (
     <section>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-[1.7rem] leading-tight">My Wardrobe</h2>
-          <p className="text-sm text-stone-500">Your digital closet</p>
+          <h2 className={`font-display leading-tight md:text-[1.7rem] ${walkIn ? "text-[1.35rem]" : "text-[1.7rem]"}`}>{walkIn ? "My Walk-In Closet" : "My Wardrobe"}</h2>
+          <p className="text-sm text-stone-500">{walkIn ? `${items?.length ?? 0} ${items?.length === 1 ? "item" : "items"} total • Click any section to open its rail` : "Your digital closet"}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
         {onSettings && (
-          <button onClick={() => setPhotos(true)} aria-label="Photo settings" title="Photo settings" className="flex h-11 items-center justify-center rounded-full bg-white/80 px-3.5 text-sm text-stone-700 shadow-sm">
+          <button onClick={() => setPhotos(true)} aria-label="Photo settings" title="Photo settings" className="flex h-11 items-center justify-center rounded-full bg-white/80 px-2.5 text-xs md:px-3.5 md:text-sm text-stone-700 shadow-sm">
             Photo settings
           </button>
         )}
@@ -103,6 +142,28 @@ export function WardrobeView({
         </button>
         </div>
       </div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex rounded-full bg-white/70 p-1 shadow-sm" role="group" aria-label="Wardrobe view">
+          {(
+            [
+              ["walkin", "Walk-in"],
+              ["grid", "Grid"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)} className={`rounded-full px-4 py-1.5 text-sm ${view === id ? "bg-brand text-white" : "text-stone-600"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {walkIn && (
+          <button type="button" aria-expanded={finding} onClick={() => (finding ? closeFinding() : setFinding(true))} className="flex items-center gap-1.5 rounded-full bg-white/80 px-3.5 py-2 text-sm text-stone-700 shadow-sm">
+            <SearchIcon className="h-4 w-4" />
+            {finding ? "Back to the closet" : "Search & filter"}
+          </button>
+        )}
+      </div>
+      {controls && (
+      <>
       <div className="relative mb-3">
         <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" />
         <input className={`${inputCls} rounded-full py-2.5 pl-11`} placeholder="Search name, colour, style…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -148,11 +209,14 @@ export function WardrobeView({
           )}
         </div>
       )}
-      {filtered.length === 0 && (items?.length ?? 0) > 0 && (
+      </>
+      )}
+      {grid && filtered.length === 0 && (items?.length ?? 0) > 0 && (
         <p className="mb-3 text-sm text-stone-500" data-testid="no-match">
           Nothing matches these filters.
         </p>
       )}
+      {controls && (
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1" data-testid="categories">
         {[{ id: "all", label: `All (${items?.length ?? 0})`, icon: GridIcon }, ...CATEGORIES.filter((c) => (items ?? []).some((i) => i.category === c) || cat === c).map((c) => ({ id: c as string, label: CAT_UI[c]?.label ?? c, count: (items ?? []).filter((i) => i.category === c).length, icon: CAT_UI[c]?.icon ?? GridIcon }))].map((c) => {
           const Icon = c.icon;
@@ -165,17 +229,20 @@ export function WardrobeView({
           );
         })}
       </div>
+      )}
       {review > 0 && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {review} item{review > 1 ? "s are" : " is"} marked <b>review</b>: AI-filled details can be wrong. Tap an item to check it.
         </p>
       )}
-      {items && items.length === 0 && (
+      {grid && items && items.length === 0 && (
         <div className="card p-10 text-center text-stone-600">
           <p className="font-display text-xl text-stone-800">Your closet is empty</p>
           <p className="mt-1 text-sm">Add photos of your clothes to get started. You need at least a top and a bottom (or a dress) and shoes.</p>
         </div>
       )}
+      {walkIn && !grid && items && <ClosetRoom items={items} set={closetSet(normaliseProfile(settings.profile).lens)} onAdd={() => setAdding(true)} onOpen={setEditId} onPin={onStyle} />}
+      {grid && (
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {filtered.map((it) => (
           <button
@@ -211,6 +278,7 @@ export function WardrobeView({
           </button>
         ))}
       </div>
+      )}
       {adding && <AddItems settings={settings} onClose={() => setAdding(false)} />}
       {photos && onSettings && <PhotoSettings settings={settings} onChange={onSettings} onClose={() => setPhotos(false)} />}
       {editing && (
