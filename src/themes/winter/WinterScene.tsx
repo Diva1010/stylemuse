@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Character, CHANGE_SWAP_MS, type CharacterHandle } from "./Character";
 import { PictureCharacter } from "./PictureCharacter";
 import { characterFor } from "./art";
 import { computeLayout, createEngine, type Engine, type Layout } from "./engine";
-import { FairyLights, Fir, LampPost, Robin } from "./Scenery";
+import { Fir, LampPost, Robin } from "./Scenery";
 import { GarmentIcon } from "./Garments";
 import { WEAR_EVENT, type Look, type WearDrag } from "../wear";
 import type { Lens } from "../../types";
 
 const HINT_KEY = "stylemuse.winterhint";
 /** Presses on these always belong to the page, never to the snow. */
-const PAGE_CONTROLS = "button,a,input,select,textarea,label,summary,nav,[role=button],[role=dialog],.card,article";
+const CONTROLS = "button,a,input,select,textarea,label,summary,nav,[role=button],[role=dialog],[data-glass]";
+const PAGE_CONTROLS = `${CONTROLS},.card,article`;
 
 /** Where the page's content sits, left and right. It changes with the window and from page to page. */
 function usePageColumn(): [number, number] | null {
@@ -35,7 +36,7 @@ function usePageColumn(): [number, number] | null {
   return column;
 }
 
-/** Winter: deep snow, a tall lamp post, fairy lights, someone bundled up under the lamp, and snowballs to roll, stack and throw. */
+/** Winter: deep snow, a tall lamp post, someone bundled up under the lamp, and snowballs to roll, stack and throw. */
 export function WinterScene({ lens }: { lens: Lens }) {
   // "whose fashion" picks who stands under the lamp (everything / neutral: the woman)
   const person = characterFor(lens);
@@ -47,6 +48,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
   const layout = useRef(L);
   layout.current = L;
   const [birdAway, setBirdAway] = useState(false);
+  const birdBack = useCallback(() => setBirdAway(false), []);
   const column = usePageColumn();
   const [look, setLook] = useState<Look | null>(null);
   /** The drawn person only stands in if one of the woman's pictures will not load; the man never gives way to it. */
@@ -82,6 +84,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
       onSnowman: () => who.current?.cheer(),
     });
     eng.current = e;
+    if (import.meta.env.DEV) Object.assign(window, { __snow: e });
 
     const onResize = () => {
       const next = computeLayout(window.innerWidth, window.innerHeight);
@@ -101,8 +104,12 @@ export function WinterScene({ lens }: { lens: Lens }) {
         /* fine */
       }
     };
-    const mine = (target: EventTarget | null, x: number, y: number) =>
-      !(target as Element | null)?.closest?.(PAGE_CONTROLS) && (e.overBall(x, y) || y >= layout.current.surfaceY - 24 * layout.current.sc);
+    const mine = (target: EventTarget | null, x: number, y: number) => {
+      const on = target as Element | null;
+      // the snow and snowballs on a tile can be picked up, though not through a button
+      if ((e.overTileSnow(x, y) || e.overBall(x, y)) && !on?.closest?.(CONTROLS)) return true;
+      return !on?.closest?.(PAGE_CONTROLS) && y >= layout.current.surfaceY - 24 * layout.current.sc;
+    };
     let dragging = false;
     const down = (ev: PointerEvent) => {
       if (ev.button !== 0 || !mine(ev.target, ev.clientX, ev.clientY)) return;
@@ -116,7 +123,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
     };
     const move = (ev: PointerEvent) => {
       e.move(ev.clientX, ev.clientY);
-      if (!dragging) document.body.style.cursor = e.overBall(ev.clientX, ev.clientY) ? "grab" : "";
+      if (!dragging) document.body.style.cursor = e.overBall(ev.clientX, ev.clientY) || e.overTileSnow(ev.clientX, ev.clientY) ? "grab" : "";
     };
     const up = () => {
       if (!dragging) return;
@@ -193,11 +200,6 @@ export function WinterScene({ lens }: { lens: Lens }) {
   const near = !!drag && overPerson(drag.x, drag.y);
 
   useEffect(() => {
-    if (!birdAway) return;
-    const t = setTimeout(() => setBirdAway(false), 9000);
-    return () => clearTimeout(t);
-  }, [birdAway]);
-  useEffect(() => {
     if (!hint) return;
     const t = setTimeout(() => setHint(false), 14000);
     return () => clearTimeout(t);
@@ -208,10 +210,9 @@ export function WinterScene({ lens }: { lens: Lens }) {
       <div className="pointer-events-none fixed inset-0 z-0" aria-hidden>
         <Fir x={L.treeX} ground={L.surfaceY + 6 * L.sc} sc={L.sc} />
         <canvas ref={back} className="absolute left-0 top-0" />
-        <FairyLights L={L} gap={column} />
         <LampPost L={L} />
-        <Robin L={L} away={birdAway} />
       </div>
+      <Robin L={L} away={birdAway} onBack={birdBack} still={still} />
       {/* the person has a layer of their own, which comes to the front while a piece is being brought to them */}
       <div className={`pointer-events-none fixed inset-0 ${inFront ? "z-40" : "z-0"}`} aria-hidden>
         {drag && (
@@ -258,7 +259,7 @@ export function WinterScene({ lens }: { lens: Lens }) {
       {hint && (
         <div className="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4" style={{ bottom: L.W < 768 ? 140 : 16 }} data-testid="snow-hint">
           <p className="max-w-lg rounded-2xl bg-white/95 px-4 py-2 text-center text-xs text-stone-700 shadow-lg ring-1 ring-sky-100 sm:text-sm">
-            ❄️ Drag along the snow to roll a snowball. Flick to throw it. Place one on another to make a snowman.
+            ❄️ Drag along the snow, on the ground or on a tile, to roll a snowball. Flick to throw it. Place one on another to make a snowman.
           </p>
         </div>
       )}

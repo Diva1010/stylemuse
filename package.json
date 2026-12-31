@@ -9,7 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "e2e": "node e2e/character.mjs && node e2e/stylist.mjs && node e2e/closet.mjs && node e2e/deck.mjs && node e2e/challenge.mjs"
+    "e2e": "node e2e/character.mjs && node e2e/stylist.mjs && node e2e/closet.mjs && node e2e/deck.mjs && node e2e/challenge.mjs && node e2e/plan.mjs && node e2e/month.mjs && node e2e/trips.mjs && node e2e/avatar.mjs && node e2e/insights.mjs && node e2e/snow.mjs && node e2e/settings.mjs"
   },
   "keywords": [],
   "author": "",

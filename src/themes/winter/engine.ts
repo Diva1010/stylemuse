@@ -1,7 +1,8 @@
 // The winter scene's physics and drawing: snow in three depths, a soft drift along the bottom, snowballs you roll, carry and throw,
 // balls that stack into snowmen, splats, and the ball the person under the lamp throws back. Plain canvas, no libraries.
+// Snow is conserved where it matters: rolling a ball takes it off the ground (or off a tile) and packs it onto the ball.
 
-import { createLedges } from "./ledges";
+import { COL, createLedges, slope, type Ledge } from "./ledges";
 
 export interface Layout {
   W: number;
@@ -38,9 +39,13 @@ interface Ball {
   spin: number;
   bumps: number[];
   thrown: boolean;
+  /** Screen height it started falling from. */
+  fell?: number;
 }
+/** Balls on a tile are kept relative to the tile's top-left corner, so they travel with it. */
 interface Stack {
   id: number;
+  on: Ledge | null;
   x: number;
   balls: Ball[];
   /** Seconds since it last changed (for the pop and the sparkle). */
@@ -81,7 +86,18 @@ interface Smear {
   t: number;
 }
 
-const COL = 6;
+/** How much ball area a px² of swept-up snow makes. */
+const PACK = 1.5;
+/** Seconds for a bare track on the ground to fill again. */
+const REFILL_SECONDS = 15;
+/** Columns over which a track slopes back up to the untouched snow. */
+const TAPER = 8;
+/** The steepest a heap of loose snow stands: height difference between neighbouring columns. */
+const REPOSE = 3;
+/** Pixels of height a heap loses each second, so the ground does not fill up for good. */
+const MELT = 0.25;
+/** A ball that drops further than this onto the floor bursts. */
+const BURST_DROP = 40;
 const MAX_STACK = 3;
 const MAX_STACKS = 9;
 const THROW_SPEED = 520;
@@ -96,6 +112,10 @@ export interface Engine {
   move(x: number, y: number): void;
   release(): void;
   holding(): boolean;
+  /** Is there snow on a tile under the pointer? */
+  overTileSnow(x: number, y: number): boolean;
+  /** What is where, for the browser tests. */
+  peek(): { held: { r: number } | null; flying: number; stacks: { x: number; y: number; r: number; tile: boolean }[]; ground: (x: number) => number };
   /** The person throws one back, out of the screen. */
   lob(x: number, y: number): void;
   destroy(): void;
@@ -116,6 +136,10 @@ export function createEngine(
   const fctx = front.getContext("2d")!;
   let L: Layout = computeLayout(window.innerWidth, window.innerHeight);
   let heights = new Float32Array(0);
+  /** The depth the ground started with: what is missing from it shows as a bare track. */
+  let laid = new Float32Array(0);
+  /** Heaps of dropped snow, on top of the ground layer. */
+  let heap = new Float32Array(0);
   let flakes: Flake[] = [];
   let stacks: Stack[] = [];
   let flying: Ball[] = [];
@@ -147,20 +171,23 @@ export function createEngine(
   }
 
   const maxR = () => 60 * L.sc;
-  const hAt = (x: number) => {
+  const at = (row: Float32Array, x: number) => {
     const f = Math.max(0, x) / COL;
-    const i = Math.max(0, Math.min(heights.length - 2, Math.floor(f)));
+    const i = Math.max(0, Math.min(row.length - 2, Math.floor(f)));
     const a = Math.min(1, f - i);
-    return heights[i] * (1 - a) + heights[i + 1] * a;
+    return row[i] * (1 - a) + row[i + 1] * a;
   };
-  const gY = (x: number) => L.surfaceY + 8 * L.sc - hAt(x);
+  /** Depth of all the snow lying at x. */
+  const hAt = (x: number) => at(heights, x) + at(heap, x);
+  const floorY = () => L.surfaceY + 18 * L.sc;
+  const gY = (x: number) => floorY() - hAt(x);
   const addH = (x: number, amt: number, spread: number) => {
     const c = Math.round(x / COL);
     const n = Math.max(1, Math.round(spread / COL));
     for (let k = -n; k <= n; k++) {
       const i = c + k;
       if (i < 0 || i >= heights.length) continue;
-      heights[i] = Math.max(0, Math.min(22 * L.sc, heights[i] + amt * (1 - Math.abs(k) / (n + 1))));
+      heights[i] = Math.max(0, Math.min(32 * L.sc, heights[i] + amt * (1 - Math.abs(k) / (n + 1))));
     }
   };
 
@@ -170,48 +197,80 @@ export function createEngine(
     return { x, y, r, vx: 0, vy: 0, rot: Math.random() * 6, spin: 0, bumps: b, thrown: false };
   };
 
+  const origin = (on: Ledge | null) => (on ? { x: on.left, y: on.top } : { x: 0, y: 0 });
+  /** The top of the snow at screen x, on a tile or on the ground. */
+  const surface = (on: Ledge | null, x: number) => (on ? on.top - snowLedges.depth(on, x - on.left) : gY(x));
+
   /** Put a stack's balls in place: biggest at the bottom, each nestled into the one below. */
   const arrange = (s: Stack) => {
     s.balls.sort((a, b) => b.r - a.r);
+    const o = origin(s.on);
     let y = 0;
     s.balls.forEach((b, i) => {
-      y = i === 0 ? gY(s.x) - b.r * 0.9 : y - (s.balls[i - 1].r + b.r) * 0.8;
+      y = i === 0 ? surface(s.on, o.x + s.x) - o.y - b.r * 0.9 : y - (s.balls[i - 1].r + b.r) * 0.8;
       b.x = s.x;
       b.y = y;
     });
   };
-  const newStack = (b: Ball, x: number) => {
+  /** Rest a ball here; `x` is on screen. */
+  const newStack = (b: Ball, x: number, on: Ledge | null) => {
     b.thrown = false;
     b.vx = b.vy = 0;
-    const s: Stack = { id: nextId++, x: Math.max(b.r, Math.min(L.W - b.r, x)), balls: [b], age: 9 };
+    const width = on ? on.width : L.W;
+    const s: Stack = { id: nextId++, on, x: Math.max(Math.min(b.r, width / 2), Math.min(width - b.r, x - origin(on).x)), balls: [b], age: 9 };
     stacks.push(s);
     arrange(s);
     if (stacks.length > MAX_STACKS) {
       const old = stacks.find((o) => o.balls.length === 1 && o !== s);
       if (old) {
-        splat(old.x, old.balls[0].y, old.balls[0].r);
+        const at = origin(old.on);
+        splat(at.x + old.x, at.y + old.balls[0].y, old.balls[0].r, old.on);
         stacks = stacks.filter((o) => o !== old);
       }
     }
   };
   const topOf = (s: Stack) => s.balls[s.balls.length - 1];
   const stackFor = (b: Ball) =>
-    stacks.find((s) => s.balls.length < MAX_STACK && !settles.some((q) => q.stack === s) && Math.abs(b.x - s.x) < topOf(s).r * 0.85 + b.r * 0.55);
+    stacks.find((s) => s.balls.length < MAX_STACK && !settles.some((q) => q.stack === s) && Math.abs(b.x - origin(s.on).x - s.x) < topOf(s).r * 0.85 + b.r * 0.55);
   const settle = (ball: Ball, stack: Stack) => settles.push({ ball, stack, from: { x: ball.x, y: ball.y }, t: 0 });
 
-  function splat(x: number, y: number, r: number) {
+  /** Heap a burst ball's snow where it landed: a rounded mound holding all of it. */
+  const pile = (x: number, r: number) => {
+    const area = (Math.PI * r * r) / PACK;
+    const half = Math.max(COL * 2, Math.sqrt(Math.PI * area));
+    const top = area / half;
+    const from = Math.max(0, Math.floor((x - half) / COL));
+    const to = Math.min(heap.length - 1, Math.ceil((x + half) / COL));
+    for (let i = from; i <= to; i++) {
+      const d = (i * COL - x) / half;
+      if (Math.abs(d) >= 1) continue;
+      // a little uneven, the way thrown-down snow lies
+      const lump = 0.85 + Math.random() * 0.3;
+      heap[i] = Math.min(90 * L.sc, heap[i] + ((top * (1 + Math.cos(Math.PI * d))) / 2) * lump);
+    }
+  };
+
+  /** Burst into powder. The snow goes back to whatever it burst on. */
+  function splat(x: number, y: number, r: number, on: Ledge | null = null) {
+    const onGround = !on && y > L.surfaceY - 60 * L.sc;
+    if (onGround) {
+      pile(x, r);
+      y = Math.min(y, gY(x) - 3); // the spray comes off the top of the new heap
+    }
     const n = Math.min(70, Math.round(14 + r * 1.1));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = (40 + Math.random() * 330) * (0.55 + r / (60 * L.sc));
       parts.push({ x: x + Math.cos(a) * r * 0.3, y: y + Math.sin(a) * r * 0.3, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 130, r: 1 + Math.pow(Math.random(), 2) * r * 0.24, life: 0, max: 0.6 + Math.random() * 1.1 });
     }
-    if (y > L.surfaceY - 40 * L.sc) addH(x, r * 0.25, r * 1.3);
+    if (on) snowLedges.add(on, x - on.left, r * 0.3, r * 1.3);
   }
 
   const seed = () => {
     heights = new Float32Array(Math.ceil(L.W / COL) + 3);
-    for (let i = 0; i < heights.length; i++) heights[i] = (7 + Math.sin(i * 0.11) * 4 + Math.sin(i * 0.037 + 2) * 3) * L.sc;
+    for (let i = 0; i < heights.length; i++) heights[i] = (18 + Math.sin(i * 0.11) * 4 + Math.sin(i * 0.037 + 2) * 3) * L.sc;
+    laid = heights.slice();
+    heap = new Float32Array(heights.length);
     const n = L.W < 640 ? 90 : 210;
     flakes = Array.from({ length: n }, () => newFlake(true));
   };
@@ -238,30 +297,50 @@ export function createEngine(
         else if (f.x > L.W + 12) f.x = -12;
       }
     }
+    // bare snow slumps into shape and fills back up
+    let left = heights[0];
+    for (let i = 1; i < heights.length - 1; i++) {
+      const h = heights[i];
+      let next = h + ((left + heights[i + 1]) / 2 - h) * Math.min(1, 6 * dt);
+      if (next < laid[i]) next = Math.min(laid[i], next + ((18 * L.sc) / REFILL_SECONDS) * dt);
+      heights[i] = next;
+      left = h;
+    }
+    // heaps slide until no side is too steep, then slowly sink away
+    for (let i = 0; i < heap.length - 1; i++) {
+      const d = heap[i] - heap[i + 1];
+      const over = Math.abs(d) - REPOSE;
+      if (over <= 0) continue;
+      const move = (Math.sign(d) * over) / 2;
+      heap[i] -= move;
+      heap[i + 1] += move;
+    }
+    for (let i = 0; i < heap.length; i++) if (heap[i] > 0) heap[i] = Math.max(0, heap[i] - MELT * dt);
     for (const b of [...flying]) {
+      const bottom = b.y + b.r * 0.9;
       b.vy += GRAV * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.rot += b.spin * dt;
+      b.fell = Math.min(b.fell ?? b.y, b.y);
       const done = () => (flying = flying.filter((o) => o !== b));
       if (b.thrown && opts.hitPerson?.(b.x, b.y, b.r)) {
         splat(b.x, b.y, b.r * 0.8);
         done();
         continue;
       }
-      const hit = stacks.find((s) => s.balls.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < (o.r + b.r) * 0.75));
+      const hit = stacks.find((s) => s.balls.some((o) => Math.hypot(origin(s.on).x + o.x - b.x, origin(s.on).y + o.y - b.y) < (o.r + b.r) * 0.75));
       if (hit && b.thrown) {
         // a thrown ball bursts on a snowman and knocks its top off
         splat(b.x, b.y, b.r);
+        const at = origin(hit.on);
         if (hit.balls.length > 1) {
           const off = hit.balls.pop()!;
-          off.vx = b.vx * 0.2;
-          off.vy = -220;
-          off.spin = b.vx / 90;
+          Object.assign(off, { x: off.x + at.x, y: off.y + at.y, fell: off.y + at.y, vx: b.vx * 0.2, vy: -220, spin: b.vx / 90 });
           flying.push(off);
           hit.age = 9;
         } else {
-          splat(hit.x, hit.balls[0].y, hit.balls[0].r);
+          splat(at.x + hit.x, at.y + hit.balls[0].y, hit.balls[0].r, hit.on);
           stacks = stacks.filter((s) => s !== hit);
         }
         done();
@@ -269,15 +348,23 @@ export function createEngine(
       }
       if (!b.thrown && b.vy > 0) {
         const s = stackFor(b);
-        if (s && b.y + b.r >= topOf(s).y - topOf(s).r * 0.7) {
+        if (s && b.y + b.r >= origin(s.on).y + topOf(s).y - topOf(s).r * 0.7 && bottom <= origin(s.on).y + topOf(s).y) {
           settle(b, s);
+          done();
+          continue;
+        }
+        // a short drop onto a tile stays there; a long one bursts on it
+        const tile = snowLedges.all().find((l) => b.x >= l.left && b.x <= l.left + l.width && bottom <= surface(l, b.x) + 2 && b.y + b.r * 0.9 >= surface(l, b.x));
+        if (tile) {
+          if (b.vy > 700) splat(b.x, surface(tile, b.x) - 4, b.r, tile);
+          else newStack(b, b.x, tile);
           done();
           continue;
         }
       }
       if (b.y + b.r * 0.9 >= gY(b.x) && b.vy > 0) {
-        if (b.thrown || b.vy > 950) splat(b.x, gY(b.x) - 4, b.r);
-        else newStack(b, b.x);
+        if (b.thrown || b.y - b.fell > BURST_DROP) splat(b.x, gY(b.x) - 4, b.r);
+        else newStack(b, b.x, null);
         done();
       } else if (b.x < -120 || b.x > L.W + 120) done();
     }
@@ -285,19 +372,30 @@ export function createEngine(
       q.t += dt / 0.3;
       const k = Math.min(1, q.t);
       const top = topOf(q.stack);
-      const ty = top.y - (top.r + q.ball.r) * 0.8;
-      q.ball.x = q.from.x + (q.stack.x - q.from.x) * k;
+      const at = origin(q.stack.on);
+      const ty = at.y + top.y - (top.r + q.ball.r) * 0.8;
+      q.ball.x = q.from.x + (at.x + q.stack.x - q.from.x) * k;
       q.ball.y = q.from.y + (ty - q.from.y) * k - Math.sin(k * Math.PI) * 40 * L.sc;
       if (k >= 1) {
+        q.ball.x -= at.x;
+        q.ball.y -= at.y;
         q.stack.balls.push(q.ball);
         q.stack.age = 0;
         arrange(q.stack);
         settles = settles.filter((o) => o !== q);
-        splat(q.stack.x, q.ball.y + q.ball.r * 0.8, 6 * L.sc);
+        splat(at.x + q.stack.x, at.y + q.ball.y + q.ball.r * 0.8, 6 * L.sc, q.stack.on);
         if (q.stack.balls.length === MAX_STACK) opts.onSnowman?.();
       }
     }
-    for (const s of stacks) s.age += dt;
+    for (const s of stacks) {
+      s.age += dt;
+      if (s.on && !snowLedges.has(s.on)) {
+        // its tile has gone: the balls drop to the floor
+        const at = origin(s.on);
+        for (const b of s.balls) flying.push(Object.assign(b, { x: b.x + at.x, y: b.y + at.y, fell: b.y + at.y, vx: (Math.random() - 0.5) * 40, vy: 0, spin: 0, thrown: false }));
+        stacks = stacks.filter((o) => o !== s);
+      } else arrange(s); // snow under it comes and goes
+    }
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
       p.life += dt;
@@ -316,10 +414,38 @@ export function createEngine(
     }
     for (const m of smears) m.t += dt;
     smears = smears.filter((m) => m.t < 2.6);
-    if (held && onGround(held)) held.r = Math.min(maxR(), held.r + 4 * L.sc * dt);
   }
 
-  const onGround = (b: Ball) => b.y + b.r >= gY(b.x) - 18 * L.sc;
+  /** What the held ball rests on: a tile or the ground when it is down at the snow, else nothing (it is in the air). */
+  function support(x: number, y: number, r: number): { on: Ledge | null } | null {
+    for (const l of snowLedges.all()) {
+      const top = surface(l, x);
+      if (x >= l.left && x <= l.left + l.width && y >= top - r * 2 - 6 && y <= l.top + 16) return { on: l };
+    }
+    return y >= gY(x) - r * 2 - 6 ? { on: null } : null;
+  }
+
+  /** Sweep up the snow between two screen positions. Returns the area gathered. */
+  function gather(on: Ledge | null, x0: number, x1: number, r: number) {
+    const half = Math.max(COL / 2, r * 0.45);
+    if (on) return snowLedges.dig(on, x0 - on.left, x1 - on.left, half);
+    let area = 0;
+    const from = Math.max(0, Math.floor((Math.min(x0, x1) - half) / COL));
+    const to = Math.min(heights.length - 1, Math.ceil((Math.max(x0, x1) + half) / COL));
+    for (let i = from - TAPER; i <= to + TAPER; i++) {
+      if (i < 0 || i >= heights.length) continue;
+      // the track has long, rounded sides
+      const keep = slope(i < from ? from - i : i > to ? i - to : 0, TAPER);
+      // a heap is picked up first, then the snow under it
+      const loose = heap[i] * (1 - keep);
+      heap[i] -= loose;
+      const taken = Math.max(0, heights[i] - (laid[i] ?? 0) * keep);
+      area += (taken + loose) * COL;
+      heights[i] -= taken;
+    }
+    return area;
+  }
+  const grow = (b: Ball, area: number) => (b.r = Math.min(maxR(), Math.sqrt(b.r * b.r + (area * PACK) / Math.PI)));
 
   // ---------- drawing ----------
   function drawBall(c: CanvasRenderingContext2D, b: Ball) {
@@ -358,10 +484,10 @@ export function createEngine(
     c.restore();
   }
 
-  function shadow(c: CanvasRenderingContext2D, x: number, r: number) {
+  function shadow(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
     c.fillStyle = "rgba(78,90,150,.2)";
     c.beginPath();
-    c.ellipse(x + r * 0.18, gY(x) + 1, r * 1.05, r * 0.2, 0, 0, 6.2832);
+    c.ellipse(x + r * 0.18, y + 1, r * 1.05, r * 0.2, 0, 0, 6.2832);
     c.fill();
   }
 
@@ -386,12 +512,13 @@ export function createEngine(
   }
 
   function dress(c: CanvasRenderingContext2D, s: Stack) {
+    const at = origin(s.on);
     if (s.balls.length < 2) return;
     const head = topOf(s);
     const body = s.balls[s.balls.length - 2];
     const u = head.r;
     const full = s.balls.length === MAX_STACK;
-    const look = Math.max(-1, Math.min(1, (pointer.x - head.x) / 300));
+    const look = Math.max(-1, Math.min(1, (pointer.x - at.x - head.x) / 300));
     const hx = head.x + look * u * 0.14;
     c.lineCap = "round";
     // stick arms, which wave when it is new
@@ -481,6 +608,47 @@ export function createEngine(
     }
   }
 
+  /** A smooth line through one point per column, so the snow has no corners. */
+  function curve(c: CanvasRenderingContext2D, y: (i: number) => number, backwards = false) {
+    const n = heights.length;
+    const at = (k: number) => (backwards ? n - 1 - k : k);
+    for (let k = 1; k < n - 1; k++) {
+      const i = at(k);
+      const j = at(k + 1);
+      c.quadraticCurveTo(i * COL, y(i), ((i + j) / 2) * COL, (y(i) + y(j)) / 2);
+    }
+    c.lineTo(at(n - 1) * COL, y(at(n - 1)));
+  }
+
+  /** Dropped snow: a smooth heap, shaded so it stands out from the ground. */
+  function drawHeaps(c: CanvasRenderingContext2D) {
+    const ground = (i: number) => floorY() - heights[i];
+    for (let i = 0; i < heap.length; i++) {
+      if (heap[i] <= 0.5) continue;
+      let end = i;
+      while (end + 1 < heap.length && heap[end + 1] > 0.5) end++;
+      const a = Math.max(0, i - 1);
+      const b = Math.min(heap.length - 1, end + 1);
+      let tall = 0;
+      for (let k = a; k <= b; k++) tall = Math.max(tall, heap[k]);
+      const top = (k: number) => ground(k) - heap[k];
+      const fill = c.createLinearGradient(0, ground(a) - tall, 0, ground(a) + 6);
+      fill.addColorStop(0, "#ffffff");
+      fill.addColorStop(1, "#dbe2f7");
+      c.fillStyle = fill;
+      c.strokeStyle = "rgba(128,140,196,.55)";
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(a * COL, ground(a));
+      for (let k = a + 1; k < b; k++) c.quadraticCurveTo(k * COL, top(k), (k + 0.5) * COL, (top(k) + top(k + 1)) / 2);
+      c.lineTo(b * COL, ground(b));
+      c.stroke();
+      for (let k = b - 1; k >= a; k--) c.lineTo(k * COL, ground(k) + 2);
+      c.fill();
+      i = end;
+    }
+  }
+
   function drawBack() {
     const c = bctx;
     c.clearRect(0, 0, L.W, L.H);
@@ -493,29 +661,28 @@ export function createEngine(
     c.lineTo(L.W, L.H);
     c.fill();
     // the near snow bank
-    const g = c.createLinearGradient(0, base - 22 * L.sc, 0, L.surfaceY + L.groundH);
+    const g = c.createLinearGradient(0, floorY() - 26 * L.sc, 0, L.surfaceY + L.groundH);
     g.addColorStop(0, "#ffffff");
     g.addColorStop(0.5, "#eef2fd");
     g.addColorStop(1, "#c3cdec");
     c.fillStyle = g;
     c.beginPath();
     c.moveTo(0, L.H);
-    for (let i = 0; i < heights.length; i++) c.lineTo(i * COL, base - heights[i]);
+    c.lineTo(0, floorY() - heights[0]);
+    curve(c, (i) => floorY() - heights[i]);
     c.lineTo(L.W + COL, L.H);
     c.fill();
-    // warm pool under the lamp
-    const px = L.lampX + 102 * L.sc;
-    c.save();
-    c.translate(px, base);
-    c.scale(1, 0.2);
-    const pool = c.createRadialGradient(0, 0, 0, 0, 0, 150 * L.sc);
-    pool.addColorStop(0, "rgba(255,205,110,.65)");
-    pool.addColorStop(1, "rgba(255,205,110,0)");
-    c.fillStyle = pool;
+    // where snow has been rolled away, the frozen ground shows through
+    const gone = (i: number) => Math.max(0, (laid[i] ?? 0) - heights[i]);
+    c.fillStyle = "rgba(128,126,176,.5)";
     c.beginPath();
-    c.arc(0, 0, 150 * L.sc, 0, 6.2832);
+    c.moveTo(0, floorY() - heights[0]);
+    curve(c, (i) => floorY() - heights[i]);
+    const under = (i: number) => floorY() - heights[i] + Math.min(10 * L.sc, gone(i) * 0.7);
+    c.lineTo((heights.length - 1) * COL, under(heights.length - 1));
+    curve(c, under, true);
     c.fill();
-    c.restore();
+    drawHeaps(c);
     // glints in the snow
     for (let i = 0; i < L.W / 45; i++) {
       const a = Math.max(0, Math.sin(time * 1.7 + i * 12.9));
@@ -528,16 +695,22 @@ export function createEngine(
   function drawFront() {
     const c = fctx;
     c.clearRect(0, 0, L.W, L.H);
-    snowLedges(c, time, L.W, L.H, L.sc);
-    for (const s of stacks) {
-      shadow(c, s.x, s.balls[0].r);
+    const stand = (c: CanvasRenderingContext2D, s: Stack) => {
+      shadow(c, s.x, surface(s.on, origin(s.on).x + s.x) - origin(s.on).y, s.balls[0].r);
       for (const b of s.balls) drawBall(c, b);
       dress(c, s);
+    };
+    // things on tiles are painted in the tile's own canvas, which scrolls with the page
+    for (const l of snowLedges.all()) {
+      const here = stacks.filter((s) => s.on === l);
+      snowLedges.paint(l, here.length ? (lc) => here.forEach((s) => stand(lc, s)) : null);
     }
+    for (const s of stacks) if (!s.on) stand(c, s);
     for (const q of settles) drawBall(c, q.ball);
     for (const b of flying) drawBall(c, b);
     if (held) {
-      if (onGround(held)) shadow(c, held.x, held.r);
+      const under = support(held.x, held.y + held.r * 0.9, held.r);
+      if (under) shadow(c, held.x, surface(under.on, held.x), held.r);
       drawBall(c, held);
     }
     c.fillStyle = "#fff";
@@ -589,6 +762,7 @@ export function createEngine(
     }
     const dt = prev ? Math.min(0.033, (ts - prev) / 1000) : 0.016;
     prev = ts;
+    snowLedges.sync(time, dt, L.H, L.sc, (l) => stacks.some((s) => s.on === l));
     update(dt);
     drawBack();
     drawFront();
@@ -606,7 +780,7 @@ export function createEngine(
     fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  const find = (x: number, y: number) => [...stacks].reverse().find((s) => s.balls.some((b) => Math.hypot(b.x - x, b.y - y) <= b.r + 6));
+  const find = (x: number, y: number) => [...stacks].reverse().find((s) => s.balls.some((b) => Math.hypot(origin(s.on).x + b.x - x, origin(s.on).y + b.y - y) <= b.r + 6));
 
   size();
   seed();
@@ -618,44 +792,52 @@ export function createEngine(
       L = next;
       if (changed) seed();
       for (const s of stacks) {
-        s.x = Math.min(s.x, L.W - s.balls[0].r);
+        if (!s.on) s.x = Math.min(s.x, L.W - s.balls[0].r);
         arrange(s);
       }
       size();
     },
     overBall: (x, y) => !!find(x, y),
+    overTileSnow: (x, y) => !!snowLedges.snowAt(x, y),
     grab(x, y) {
       pointer = { x, y };
       const s = find(x, y);
+      let on: Ledge | null = null;
       if (s) {
-        held = s.balls.pop()!;
+        const at = origin(s.on);
+        const b = s.balls.pop()!;
+        held = Object.assign(b, { x: b.x + at.x, y: b.y + at.y });
+        on = s.on;
         settles = settles.filter((q) => q.stack !== s);
         if (s.balls.length === 0) stacks = stacks.filter((o) => o !== s);
         else s.age = 9;
-      } else if (y >= L.surfaceY - 24 * L.sc) {
-        const r = 10 * L.sc;
-        held = makeBall(x, gY(x) - r, r);
-      } else return false;
+      } else {
+        on = snowLedges.snowAt(x, y);
+        // a new ball is a handful of the snow that is there: none, no ball
+        if (!on && (y < L.surfaceY - 24 * L.sc || hAt(x) < 3 * L.sc)) return false;
+        const r = (on ? 7 : 10) * L.sc;
+        held = makeBall(x, surface(on, x) - r, r);
+        gather(on, x, x, r);
+      }
       held.x = x;
-      held.y = Math.min(y, gY(x) - held.r * 0.9);
+      held.y = Math.min(y, surface(on, x) - held.r * 0.9);
       trail = [{ x, y, t: performance.now() }];
       return true;
     },
     move(x, y) {
-      const dx = x - pointer.x;
-      const dy = y - pointer.y;
+      const from = pointer.x;
       pointer = { x, y };
       if (!held) return;
       const now = performance.now();
       trail = [...trail.filter((p) => now - p.t < 90), { x, y, t: now }];
-      const rolling = onGround(held) && y >= gY(x) - held.r * 2;
+      const under = support(x, y, held.r);
       held.x = x;
-      held.y = Math.min(y, gY(x) - held.r * 0.9);
-      if (rolling) {
-        held.r = Math.min(maxR(), held.r + Math.hypot(dx, dy) * 0.085);
-        held.rot += dx / Math.max(8, held.r);
-        addH(x, -Math.abs(dx) * 0.03, held.r);
+      // rolling: the snow it passes over leaves the ground and joins the ball
+      if (under && from !== x) {
+        grow(held, gather(under.on, from, x, held.r));
+        held.rot += (x - from) / Math.max(8, held.r);
       }
+      held.y = under ? Math.min(y, surface(under.on, x) - held.r * 0.9) : Math.min(y, gY(x) - held.r * 0.9);
     },
     release() {
       const b = held;
@@ -680,17 +862,28 @@ export function createEngine(
         return;
       }
       const s = stackFor(b);
-      if (s && b.y + b.r > topOf(s).y - topOf(s).r - 60 * L.sc) return void settle(b, s);
-      if (onGround(b)) return newStack(b, b.x);
-      Object.assign(b, { vx: vx * 0.4, vy: vy * 0.4, thrown: false, spin: vx / 120 });
+      if (s) {
+        const top = origin(s.on).y + topOf(s).y - topOf(s).r;
+        if (b.y + b.r > top - 60 * L.sc && b.y < top + 2 * topOf(s).r + b.r) return void settle(b, s);
+      }
+      const under = support(b.x, b.y + b.r * 0.9, b.r);
+      if (under && b.y + b.r * 0.9 >= surface(under.on, b.x) - 14 * L.sc) return newStack(b, b.x, under.on);
+      Object.assign(b, { vx: vx * 0.4, vy: vy * 0.4, thrown: false, spin: vx / 120, fell: b.y });
       flying.push(b);
     },
     holding: () => !!held,
+    peek: () => ({
+      held: held && { r: held.r },
+      flying: flying.length,
+      stacks: stacks.map((s) => ({ x: origin(s.on).x + s.x, y: origin(s.on).y + s.balls[0].y, r: s.balls[0].r, tile: !!s.on })),
+      ground: hAt,
+    }),
     lob(x, y) {
       lobs.push({ from: { x, y }, to: { x: Math.max(L.W * 0.2, Math.min(L.W * 0.8, pointer.x > 0 ? pointer.x : L.W / 2)), y: L.H * (0.3 + Math.random() * 0.3) }, t: 0 });
     },
     destroy() {
       cancelAnimationFrame(raf);
+      snowLedges.destroy();
     },
   };
 }

@@ -39,15 +39,11 @@ export function WardrobeView({
   onStyle,
   onMix,
   onSettings,
-  photosOpen,
-  onPhotosClosed,
 }: {
   settings: Settings;
   onStyle: (id: string) => void;
   onMix?: (id: string) => void;
   onSettings?: (s: Settings) => void;
-  photosOpen?: boolean;
-  onPhotosClosed?: () => void;
 }) {
   const items = useLiveQuery(() => db.items.orderBy("createdAt").reverse().toArray(), []);
   const wears = useLiveQuery(() => db.wears.toArray(), []);
@@ -69,13 +65,7 @@ export function WardrobeView({
       /* not remembered */
     }
   };
-  const [photos, setPhotos] = useState(!!photosOpen);
-  useEffect(() => {
-    if (photosOpen) {
-      setPhotos(true);
-      onPhotosClosed?.();
-    }
-  }, [photosOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [photos, setPhotos] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
 
   const stats = useMemo(() => wearStats(wears ?? []), [wears]);

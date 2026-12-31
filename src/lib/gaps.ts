@@ -153,3 +153,13 @@ export async function analyseGaps(
   if (!rep) throw new Error("The stylist didn't return a usable analysis. Try again.");
   return rep;
 }
+
+export const GAP_STORE = "stylemuse.gaps";
+/** The last gap analysis, if one was run in this browser. */
+export function loadGapReport(): GapReport | null {
+  try {
+    return JSON.parse(localStorage.getItem(GAP_STORE) ?? "null");
+  } catch {
+    return null;
+  }
+}

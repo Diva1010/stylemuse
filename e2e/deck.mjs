@@ -133,6 +133,8 @@ const goHome = async (page, width) => {
 
 /** Drag the front card sideways, with the mouse or a finger. */
 async function swipe(page, dx) {
+  // on a phone the card can start below the screen
+  await page.$eval('[data-testid="deck-front"]', (e) => e.scrollIntoView({ block: "center" }));
   const box = await (await page.$('[data-testid="deck-front"]')).boundingBox();
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -254,7 +256,7 @@ try {
     const nav = width >= 768 ? 'nav[aria-label="Main"] button' : 'nav[aria-label="Main (phone)"] button';
     const live = () => page.evaluate(() => window.__urls.size);
     const onHome = await live();
-    await page.evaluate((nav) => [...document.querySelectorAll(nav)].find((b) => b.textContent === "Settings" || b.textContent === "Profile").click(), nav);
+    await page.evaluate((nav) => [...document.querySelectorAll(nav)].find((b) => b.textContent === "Settings").click(), nav);
     await wait(500);
     assert.ok(onHome > 0 && (await live()) === 0, `object URLs revoked (${onHome} -> ${await live()})`);
     await page.evaluate((nav) => [...document.querySelectorAll(nav)].find((b) => b.textContent === "Home").click(), nav);

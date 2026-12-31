@@ -348,16 +348,14 @@ html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20
 .wt-stuck { animation: wt-stuck 5.2s ease-in forwards; transform-box: fill-box; transform-origin: 50% 50%; }
 .wt-peck { animation: wt-peck 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 40% 100%; }
 .wt-wing { transform-box: fill-box; transform-origin: 0% 30%; }
-.wt-flee { animation: wt-flee 9s ease-in-out both; }
-.wt-flee .wt-wing { animation: wt-flap 0.16s linear infinite alternate; }
+.wt-flying .wt-wing { animation: wt-flap 0.16s linear infinite alternate; }
 @keyframes wt-glow { 0%,100% { opacity: 1; transform: scale(1.08); } 50% { opacity: 0.55; transform: scale(0.82); } }
 @keyframes wt-flick { 0%,100% { opacity: 1; } 45% { opacity: 0.85; } 60% { opacity: 1; } 80% { opacity: 0.92; } }
 @keyframes wt-steam { 0% { opacity: 0; transform: translateY(3px); } 40% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(-8px); } }
 @keyframes wt-stuck { 0% { transform: scale(0.2); opacity: 1; } 5% { transform: scale(1.15); } 9% { transform: scale(1); } 60% { opacity: 1; transform: translateY(6px); } 100% { opacity: 0; transform: translateY(46px) scale(0.6); } }
 @keyframes wt-peck { 0%,60%,100% { transform: rotate(0); } 66% { transform: rotate(16deg); } 72% { transform: rotate(0); } 78% { transform: rotate(12deg); } 84% { transform: rotate(0); } }
-@keyframes wt-flee { 0% { transform: translate(0, 0); } 25% { transform: translate(180px, -190px); opacity: 1; } 30%,68% { transform: translate(340px, -300px); opacity: 0; } 72% { transform: translate(120px, -90px); opacity: 1; } 100% { transform: translate(0, 0); } }
 @keyframes wt-flap { from { transform: rotate(-35deg); } to { transform: rotate(45deg) scaleY(1.3); } }
-@media (prefers-reduced-motion: reduce) { .wt-glow, .wt-flick, .wt-steam, .wt-peck, .wt-flee { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .wt-glow, .wt-flick, .wt-steam, .wt-peck { animation: none !important; } }
 
 /* the flurry round the person while they change */
 .wt-whirl { animation: wt-whirl 1.4s ease-out forwards; }
@@ -374,3 +372,74 @@ html[data-theme="winter"] .app-shell { padding-bottom: calc(var(--winter-pad, 20
 @media (min-width: 1280px) {
   html[data-theme="winter"] .home-columns { margin-left: max(0px, calc(180px - max(0px, (100vw - 1152px) / 2))); }
 }
+
+/* Month calendar: dragging a look, dropping it, and filling the month */
+.mc-ghost { transform: rotate(-3deg) scale(1.06); box-shadow: 0 0 0 1px rgba(92, 35, 71, 0.25), 0 14px 34px -6px rgba(92, 35, 71, 0.5), 0 0 26px rgba(185, 162, 216, 0.8); }
+.mc-over { animation: mc-ring 0.9s ease-in-out infinite; }
+.mc-pop { animation: mc-pop 0.45s ease-out both; }
+.mc-deal { animation: mc-deal 0.42s ease-out both; }
+.mc-spark { position: absolute; left: 50%; top: 50%; pointer-events: none; animation: mc-spark 0.75s ease-out both; }
+.mc-fade { animation: mc-fade 0.28s ease-out both; }
+@keyframes mc-ring { 0%, 100% { box-shadow: 0 0 0 2px #5c2347; } 50% { box-shadow: 0 0 0 4px rgba(92, 35, 71, 0.35); } }
+@keyframes mc-pop { 0% { transform: scale(0.8); opacity: 0.3; } 65% { transform: scale(1.05); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes mc-deal { 0% { transform: translate(-10px, -14px) rotate(-8deg) scale(0.8); opacity: 0; } 70% { transform: translate(0, 0) rotate(1deg) scale(1.05); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes mc-spark { 0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); opacity: 0; } }
+@keyframes mc-fade { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mc-over, .mc-pop, .mc-deal, .mc-fade { animation: none !important; } .mc-over { box-shadow: 0 0 0 3px #5c2347; } .mc-spark { display: none; } }
+
+/* Month on phones: the winter person and lamp stand beside the day and snapshot cards, not under an extra page's worth of space. */
+@media (max-width: 767px) {
+  html[data-theme="winter"] .app-shell:has(.mc-root) { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .app-shell:has(.mc-root) { padding-top: 0.5rem; }
+  html[data-theme="winter"] .mc-beside { margin-left: 5.5rem; }
+}
+@media (min-width: 640px) and (max-width: 767px) {
+  html[data-theme="winter"] .mc-beside { margin-left: 10rem; }
+}
+/* Small look pictures: the board's usual inner spacing would leave almost nothing of the clothes. */
+.mc-mini [data-testid="board-piece"] { padding: 0; }
+
+/* Trips: boarding-pass dates, activity chips and the suitcase */
+.tp-pass { background: #fff; box-shadow: 0 0 0 1px #dcd3e4; }
+.tp-plane { position: absolute; top: 0; left: 50%; font-size: 1.05rem; line-height: 1.25rem; color: #3d2b4f; transform: translateX(-50%); animation: tp-fly 0.8s ease-in-out; }
+@keyframes tp-fly { 0% { left: 8%; transform: translate(-50%, 9px) rotate(-22deg); } 50% { left: 50%; transform: translate(-50%, -1px) rotate(0); } 75% { left: 66%; transform: translate(-50%, 2px) rotate(8deg); } 100% { left: 50%; transform: translate(-50%, 0) rotate(0); } }
+.tp-badge { animation: tp-badge 0.3s ease-out; }
+@keyframes tp-badge { from { opacity: 0.2; transform: translateY(4px); } }
+.tp-chip { transition: background-color 0.2s; }
+.tp-pop { animation: tp-pop 0.34s ease-out; }
+@keyframes tp-pop { 0% { transform: scale(0.95); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }
+.tp-switch { position: relative; width: 2.25rem; height: 1.25rem; flex: none; border-radius: 99px; background: #cfc6d8; transition: background-color 0.2s; }
+.tp-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 1rem; height: 1rem; border-radius: 99px; background: #fff; transition: transform 0.2s; }
+.tp-switch[aria-checked="true"] { background: #5c2347; }
+.tp-switch[aria-checked="true"]::after { transform: translateX(1rem); }
+
+.tp-case { position: relative; aspect-ratio: 1000 / 894; }
+.tp-base, .tp-lid { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tp-base { clip-path: inset(27% 0 0 0); }
+.tp-lid { clip-path: inset(0 0 73% 0); transform-origin: 50% 27%; }
+/* where clothes lie: from inside the lid down to the front rim */
+.tp-lining { position: absolute; left: 8.5%; top: 22.5%; width: 83%; height: 62.5%; }
+.tp-cover { position: absolute; left: 2%; top: 26.5%; width: 96%; height: 69%; transform: scaleY(0); transform-origin: 50% 0; opacity: 0; z-index: 4; }
+.tp-closing .tp-lid { animation: tp-lid 0.35s ease-in forwards; }
+.tp-closing .tp-cover { animation: tp-cover 0.5s 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) forwards; }
+@keyframes tp-lid { to { transform: scaleY(0); } }
+@keyframes tp-cover { 0% { transform: scaleY(0); opacity: 1; } 100% { transform: scaleY(1); opacity: 1; } }
+
+.tp-piece { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(90, 60, 30, 0.25)); }
+.tp-in { animation: tp-drop 0.55s ease-out both; }
+.tp-out { opacity: 0; transform: scale(0.85); transition: opacity 0.3s, transform 0.3s; }
+@keyframes tp-drop { 0% { opacity: 0; transform: translateY(-34px) scale(1.08); } 60% { opacity: 1; transform: translateY(3px); } 80% { transform: translateY(-4px); } 100% { opacity: 1; transform: none; } }
+.tp-tag { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; border-radius: 6px; background: rgba(255, 255, 255, 0.94); padding: 1px 6px; font-size: 10px; box-shadow: 0 1px 4px rgba(60, 40, 80, 0.2); animation: tp-badge 0.3s ease-out; z-index: 3; }
+@media (prefers-reduced-motion: reduce) { .tp-plane, .tp-badge, .tp-pop, .tp-in, .tp-tag, .tp-closing .tp-lid, .tp-closing .tp-cover { animation-duration: 1ms !important; animation-delay: 0ms !important; } }
+.tp-closing .tp-lining { opacity: 0; transition: opacity 0.2s 0.25s; }
+
+/* Home avatar: breathing, and a turn when the clothes change */
+.av-breathe { animation: av-breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; transform-box: fill-box; }
+.av-turn { animation: av-turn 0.55s ease-out; }
+.av-bubble { animation: mc-fade 0.3s ease-out both; }
+@keyframes av-breathe { 50% { transform: scaleY(1.008); } }
+@keyframes av-turn { 0% { transform: scaleX(0.15) translateY(-8px); opacity: 0.4; } 60% { transform: scaleX(1.04); opacity: 1; } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .av-breathe, .av-turn, .av-bubble { animation: none !important; } }
+/* phones: the avatar on the left, its words and button beside it, so the tile stays short */
+.av-stage { display: grid; grid-template-columns: 8rem minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "figure title" "figure bubble" "figure edit"; column-gap: 0.5rem; }
+@media (min-width: 640px) { .av-stage { display: flex; flex-direction: column; } }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
 import { uid } from "../lib/util";
@@ -16,19 +16,11 @@ import { LocationInput } from "./LocationInput";
 import { validPlace, type Place } from "../lib/places";
 import { pseudoOutfit } from "../lib/boardimage";
 import { LookBoard } from "./LookBoard";
+import { NewTrip, type TripForm } from "./trips/NewTrip";
+import { activitiesText } from "../lib/tripview";
 import { Btn, Field, Modal, Thumb, inputCls } from "./ui";
 
 const CAT_ORDER = ["top", "dress", "bottom", "outerwear", "shoes", "accessory", "other"];
-
-interface TripForm {
-  name: string;
-  destination: string;
-  destPlace: Place | null;
-  startDate: string;
-  days: number;
-  activities: string;
-  laundry: boolean;
-}
 
 /** Checks the form; returns an error message or the cleaned values. */
 function checkTripForm(f: TripForm): { error: string } | { days: number } {
@@ -73,7 +65,7 @@ function tripToForm(t: Trip): TripForm {
   return { name: t.name, destination: t.destination, destPlace: t.destinationPlace ?? null, startDate: t.startDate, days: t.days, activities: t.activities, laundry: t.laundry };
 }
 
-function TripDetail({ trip, items, settings }: { trip: Trip; items: WardrobeItem[]; settings: Settings }) {
+function TripDetail({ trip, items, settings, autoPlan }: { trip: Trip; items: WardrobeItem[]; settings: Settings; /** Just packed from the New Trip card: plan straight away. */ autoPlan: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
@@ -114,6 +106,14 @@ function TripDetail({ trip, items, settings }: { trip: Trip; items: WardrobeItem
       setBusy(false);
     }
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoPlan || started.current || trip.plan) return;
+    started.current = true;
+    if (settings.apiKey) void generate();
+    else setNote("Add your Gemini key in Settings, then press \"Plan my packing\".");
+  }, [autoPlan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function saveEdit() {
     const r = checkTripForm(draft);
@@ -343,14 +343,6 @@ function TripDetail({ trip, items, settings }: { trip: Trip; items: WardrobeItem
   );
 }
 
-const TIPS = [
-  "Pick a colour palette of 2 to 3 shades so most pieces mix with each other.",
-  "Layers beat bulk: light layers handle changing temperatures.",
-  "One comfortable pair of walking shoes, one dressier pair at most.",
-  "Aim for outfits where every top works with at least two bottoms.",
-  "Check the forecast two days before and swap one or two pieces.",
-];
-
 function tripStats(t: Trip) {
   const cap = t.plan?.capsuleIds ?? [];
   const packed = cap.length ? t.packed.filter((id) => cap.includes(id)).length : 0;
@@ -363,16 +355,17 @@ export function TripsView({ settings }: { settings: Settings }) {
   const items = useLiveQuery(() => db.items.toArray(), []);
   const trips = useLiveQuery(() => db.trips.orderBy("createdAt").reverse().toArray(), []);
   const [sel, setSel] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [tips, setTips] = useState(false);
   const [form, setForm] = useState<TripForm>({ name: "", destination: "", destPlace: null, startDate: addDays(localDate(), 7), days: 5, activities: "", laundry: false });
+  const [chips, setChips] = useState<string[]>(["City Walking", "Nice Dinners"]);
+  const [closing, setClosing] = useState(false);
+  const [packed, setPacked] = useState<string | null>(null);
   const [formErr, setFormErr] = useState("");
   useDetailScroll("trips-list", !!sel);
   if (!items || !trips) return null;
   const current = trips.find((t) => t.id === sel);
   const today = localDate();
 
-  async function create() {
+  async function pack() {
     setFormErr("");
     const r = checkTripForm(form);
     if ("error" in r) return setFormErr(r.error);
@@ -384,24 +377,28 @@ export function TripsView({ settings }: { settings: Settings }) {
       destinationPlace: form.destPlace!,
       startDate: form.startDate,
       days,
-      activities: form.activities.trim(),
+      activities: activitiesText(chips, form.activities),
       laundry: form.laundry,
       packed: [],
       createdAt: Date.now(),
     };
+    // let the lid shut before moving on
+    setClosing(true);
+    await new Promise((r) => setTimeout(r, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900));
     await db.trips.add(t);
+    setClosing(false);
+    setPacked(t.id);
     setSel(t.id);
-    setCreating(false);
     setForm((f) => ({ ...f, name: "", destination: "", destPlace: null, activities: "" }));
   }
 
   if (current) {
     return (
       <section className="space-y-3" data-testid="trips">
-        <button type="button" onClick={() => setSel(null)} className="flex items-center gap-1 rounded-full bg-white/80 px-3 py-1.5 text-sm text-stone-700 shadow-sm" aria-label="Back to all trips">
+        <button type="button" onClick={() => { setSel(null); setPacked(null); }} className="flex items-center gap-1 rounded-full bg-white/80 px-3 py-1.5 text-sm text-stone-700 shadow-sm" aria-label="Back to all trips">
           ← All trips
         </button>
-        <TripDetail key={current.id} trip={current} items={items} settings={settings} />
+        <TripDetail key={current.id} trip={current} items={items} settings={settings} autoPlan={packed === current.id} />
       </section>
     );
   }
@@ -409,7 +406,6 @@ export function TripsView({ settings }: { settings: Settings }) {
   const upcoming = [...trips].filter((t) => tripDates(t).slice(-1)[0] >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const featured = upcoming[0] ?? trips[0];
   const others = trips.filter((t) => t.id !== featured?.id);
-  const showForm = creating || trips.length === 0;
 
   const Status = ({ t }: { t: Trip }) => {
     const s = tripStats(t).status;
@@ -423,21 +419,7 @@ export function TripsView({ settings }: { settings: Settings }) {
 
   return (
     <section className="space-y-4" data-testid="trips">
-      {showForm && (
-        <div className="space-y-3 card p-4" data-testid="trip-form">
-          <h3 className="font-display text-xl">New trip</h3>
-          <TripFields form={form} setForm={setForm} idp="trip" />
-          {formErr && <p className="text-xs text-red-700">{formErr}</p>}
-          <div className="flex gap-2">
-            <Btn onClick={create}>Create trip</Btn>
-            {trips.length > 0 && (
-              <Btn variant="ghost" onClick={() => setCreating(false)}>
-                Cancel
-              </Btn>
-            )}
-          </div>
-        </div>
-      )}
+      <NewTrip form={form} setForm={setForm} chips={chips} setChips={setChips} items={items} settings={settings} error={formErr} closing={closing} onPack={pack} />
 
       {trips.length > 0 && (
         <div className="space-y-4" data-testid="trip-list">
@@ -465,11 +447,6 @@ export function TripsView({ settings }: { settings: Settings }) {
           )}
           <div className="flex items-center justify-between">
             <h3 className="font-display text-xl">My trips</h3>
-            {!showForm && (
-              <Btn variant="ghost" onClick={() => setCreating(true)}>
-                + New trip
-              </Btn>
-            )}
           </div>
           {others.length > 0 ? (
             <div className="grid grid-cols-2 gap-3">
@@ -492,21 +469,6 @@ export function TripsView({ settings }: { settings: Settings }) {
           )}
         </div>
       )}
-
-      <div className="card space-y-1 bg-gradient-to-br from-blush/50 to-white p-4" data-testid="packing-tips">
-        <p className="font-display text-lg">Packing tips ✨</p>
-        <p className="text-sm text-stone-600">{TIPS[0]}</p>
-        {tips && (
-          <ul className="list-disc space-y-1 pl-5 text-sm text-stone-600">
-            {TIPS.slice(1).map((x) => (
-              <li key={x}>{x}</li>
-            ))}
-          </ul>
-        )}
-        <button type="button" className="text-sm text-brand-dark underline" onClick={() => setTips(!tips)}>
-          {tips ? "Show less" : "Read tips"}
-        </button>
-      </div>
     </section>
   );
 }

@@ -68,7 +68,7 @@ export async function fetchForecast(
   city: string | Place,
   days: number,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ place: string; byDate: Record<string, string> }> {
+): Promise<{ place: string; byDate: Record<string, string>; days: Record<string, DayForecast> }> {
   const loc = await locate(city, fetchImpl);
   const n = Math.min(16, Math.max(1, Math.round(days)));
   const w = await fetchImpl(
@@ -80,6 +80,46 @@ export async function fetchForecast(
   const daily = (await w.json())?.daily as Daily | undefined;
   if (!daily?.time) throw new Error("Weather lookup returned no data");
   const byDate: Record<string, string> = {};
-  daily.time.forEach((d, i) => (byDate[d] = summariseWeather(daily, i)));
-  return { place: loc.name as string, byDate };
+  const perDay: Record<string, DayForecast> = {};
+  daily.time.forEach((d, i) => {
+    byDate[d] = summariseWeather(daily, i);
+    perDay[d] = {
+      hi: Math.round(daily.temperature_2m_max[i]),
+      lo: Math.round(daily.temperature_2m_min[i]),
+      rain: Math.round(daily.precipitation_probability_max[i] ?? 0),
+      wind: Math.round(daily.wind_speed_10m_max[i] ?? 0),
+      text: byDate[d],
+    };
+  });
+  return { place: loc.name as string, byDate, days: perDay };
+}
+
+export interface PastDay extends DayForecast {
+  date: string;
+  code: number; // WMO weather code
+  wet: boolean;
+}
+
+export const WET_FROM_INCHES = 0.04; // about 1 mm
+
+/** The last `days` days up to today, for looking back at what was worn. `rain` is 100 on a wet day, else 0. */
+export async function fetchRecent(city: string | Place, days: number, fetchImpl: typeof fetch = fetch): Promise<{ place: string; days: PastDay[] }> {
+  const loc = await locate(city, fetchImpl);
+  const w = await fetchImpl(
+    `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}` +
+      `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code` +
+      `&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&past_days=${Math.max(0, days - 1)}&forecast_days=1`,
+  );
+  if (!w.ok) throw new Error("Weather lookup failed (past days)");
+  const d = (await w.json())?.daily;
+  if (!d?.time) throw new Error("Weather lookup returned no data");
+  const out: PastDay[] = [];
+  (d.time as string[]).forEach((date, i) => {
+    if (d.temperature_2m_max[i] == null) return;
+    const hi = Math.round(d.temperature_2m_max[i]);
+    const lo = Math.round(d.temperature_2m_min[i] ?? hi);
+    const wet = (d.precipitation_sum?.[i] ?? 0) >= WET_FROM_INCHES;
+    out.push({ date, hi, lo, rain: wet ? 100 : 0, wind: 0, text: `high ${hi}°F`, code: d.weather_code?.[i] ?? 0, wet });
+  });
+  return { place: loc.name, days: out };
 }

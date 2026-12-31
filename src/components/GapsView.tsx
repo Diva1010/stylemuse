@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
-import { analyseGaps, shopSearchUrl, type GapReport } from "../lib/gaps";
+import { analyseGaps, GAP_STORE, loadGapReport, shopSearchUrl, type GapReport } from "../lib/gaps";
 import type { Settings } from "../types";
 import { preferenceText } from "../lib/profile";
 import { Btn, Thumb, inputCls } from "./ui";
@@ -9,15 +9,6 @@ import { fetchOptions, TIER_ORDER, type ShopResult } from "../lib/shopping";
 import { searchConfig } from "../lib/grounded";
 
 const TIER_LABEL = { budget: "Budget", mid: "Mid-range", premium: "Premium" } as const;
-
-const KEY = "stylemuse.gaps";
-const load = (): GapReport | null => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "null");
-  } catch {
-    return null;
-  }
-};
 
 const BADGE = {
   essential: "bg-red-100 text-red-900",
@@ -28,7 +19,7 @@ const BADGE = {
 export function GapsView({ settings }: { settings: Settings }) {
   const items = useLiveQuery(() => db.items.toArray(), []);
   const [budget, setBudget] = useState(settings.profile?.budget ?? "");
-  const [report, setReport] = useState<GapReport | null>(load);
+  const [report, setReport] = useState<GapReport | null>(loadGapReport);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [shop, setShop] = useState<Record<number, ShopResult>>({});
@@ -48,7 +39,7 @@ export function GapsView({ settings }: { settings: Settings }) {
       );
       setReport(rep);
       try {
-        localStorage.setItem(KEY, JSON.stringify(rep));
+        localStorage.setItem(GAP_STORE, JSON.stringify(rep));
       } catch {
         /* storage full or blocked: report just isn't remembered */
       }

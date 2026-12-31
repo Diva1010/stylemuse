@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Layout } from "./engine";
 
 /** The tall lamp post. Drawn 180 x 430; the lantern hangs at x = 102, the foot is at y = 420. */
@@ -65,7 +65,7 @@ export function LampPost({ L }: { L: Layout }) {
   );
 }
 
-/** A snowy fir at the right-hand end of the lights. Drawn 160 x 250, trunk foot at y = 244. */
+/** A snowy fir at the right-hand end of the scene. Drawn 160 x 250, trunk foot at y = 244. */
 export function Fir({ x, ground, sc }: { x: number; ground: number; sc: number }) {
   const tiers = [
     [40, 92, 30],
@@ -94,113 +94,91 @@ export function Fir({ x, ground, sc }: { x: number; ground: number; sc: number }
   );
 }
 
-/** Warm fairy lights: a thin twisted wire hung in two swags from the lamp to the fir, with a few turns around the tree. */
-/** `gap` is the page's column: the long string passes out of sight behind it, so it never runs under text or see-through tiles. */
-export function FairyLights({ L, gap }: { L: Layout; gap: [number, number] | null }) {
+/** Where the robin sits: the top-left corner of its drawing, so that its feet are on the bracket or the fir's tip. */
+export const perches = (L: Layout) => ({
+  lamp: { x: L.lampX + 40 * L.sc, y: L.surfaceY - 408 * L.sc },
+  tree: { x: L.treeX - 16 * L.sc, y: L.surfaceY - 239 * L.sc },
+});
+
+const FLIGHT_MS = 2600;
+const SIT_MS = 5000;
+type Phase = "lamp" | "to-tree" | "tree" | "to-lamp";
+
+/**
+ * A robin on the lamp's bracket. When snowballs start flying it flies over to sit on top of the fir, turning to face
+ * left as it lands, and a few seconds later flies back.
+ */
+export function Robin({ L, away, onBack, still }: { L: Layout; away: boolean; onBack: () => void; still: boolean }) {
   const sc = L.sc;
-  const { wires, bulbs } = useMemo(() => {
-    const start = { x: L.lampX + 30 * sc, y: L.surfaceY - 312 * sc };
-    const end = { x: L.treeX, y: L.surfaceY - 205 * sc };
-    const hooks = [start, end];
-    const wires: { d: string; long: boolean }[] = [];
-    const bulbs: { x: number; y: number; a: number; d: number; dur: number; long: boolean }[] = [];
-    const strand = (pt: (t: number) => [number, number], len: number, long = false) => {
-      const n = Math.max(12, Math.floor(len / 5));
-      for (const phase of [0, Math.PI]) {
-        let d = "";
-        for (let i = 0; i <= n; i++) {
-          const [x, y] = pt(i / n);
-          d += `${i ? "L" : "M"}${x.toFixed(1)} ${(y + Math.sin(i * 0.9 + phase) * 1.3 * sc).toFixed(1)} `;
-        }
-        wires.push({ d, long });
-      }
-      const count = Math.floor(len / (25 * sc));
-      for (let i = 1; i < count; i++) {
-        const [x, y] = pt(i / count);
-        const k = bulbs.length;
-        bulbs.push({ x, y, a: Math.sin(k * 2.7) * 38, d: -((k * 0.23) % 3.4), dur: 2.4 + (k % 5) * 0.35, long });
-      }
+  const [phase, setPhase] = useState<Phase>("lamp");
+  const [left, setLeft] = useState(false);
+  const bird = useRef<HTMLDivElement>(null);
+  const { lamp, tree } = perches(L);
+  const flying = phase === "to-tree" || phase === "to-lamp";
+
+  useEffect(() => {
+    if (away && phase === "lamp" && !still) setPhase("to-tree");
+    else if (away && still) onBack();
+  }, [away, phase, still, onBack]);
+
+  useEffect(() => {
+    if (phase === "lamp") return;
+    if (phase === "tree") {
+      const t = setTimeout(() => setPhase("to-lamp"), SIT_MS);
+      return () => clearTimeout(t);
+    }
+    const out = phase === "to-tree";
+    setLeft(!out);
+    const a = out ? lamp : tree;
+    const b = out ? tree : lamp;
+    // an arc from one perch up and over to the other, in offsets from the lamp
+    const top = Math.max(30, Math.min(a.y, b.y) - 150 * sc);
+    const mid = { x: (a.x + b.x) / 2, y: 2 * top - (a.y + b.y) / 2 };
+    const frames = Array.from({ length: 25 }, (_, i) => {
+      const k = i / 24;
+      const x = (1 - k) ** 2 * a.x + 2 * (1 - k) * k * mid.x + k * k * b.x;
+      const y = (1 - k) ** 2 * a.y + 2 * (1 - k) * k * mid.y + k * k * b.y;
+      return { transform: `translate(${x - lamp.x}px, ${y - lamp.y}px)` };
+    });
+    const flight = bird.current?.animate(frames, { duration: FLIGHT_MS, easing: "ease-in-out" });
+    // it turns round just before settling: left on the fir, right again on the lamp
+    const turn = setTimeout(() => setLeft(out), FLIGHT_MS * 0.84);
+    const land = setTimeout(() => {
+      setPhase(out ? "tree" : "lamp");
+      if (!out) onBack();
+    }, FLIGHT_MS);
+    return () => {
+      clearTimeout(turn);
+      clearTimeout(land);
+      flight?.cancel();
     };
-    for (let h = 0; h < hooks.length - 1; h++) {
-      const a = hooks[h];
-      const b = hooks[h + 1];
-      const sag = Math.min(110 * sc, 26 + Math.abs(b.x - a.x) * 0.09);
-      const mid = { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + sag };
-      strand((t) => [(1 - t) ** 2 * a.x + 2 * (1 - t) * t * mid.x + t * t * b.x, (1 - t) ** 2 * a.y + 2 * (1 - t) * t * mid.y + t * t * b.y], Math.hypot(b.x - a.x, b.y - a.y) + sag, true);
-    }
-    // around the fir
-    for (const [y, w] of [
-      [-168, 24],
-      [-122, 36],
-      [-76, 48],
-      [-34, 58],
-    ]) {
-      const cy = L.surfaceY + y * sc;
-      strand((t) => [L.treeX - w * sc + t * w * 2 * sc, cy + Math.sin(t * Math.PI) * 13 * sc + (t - 0.5) * 10 * sc], w * 2.3 * sc);
-    }
-    return { wires, bulbs };
-  }, [L.lampX, L.surfaceY, L.treeX, L.W, sc]);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const seat = phase === "tree" || phase === "to-tree" ? tree : lamp;
   return (
-    <svg className="absolute left-0 top-0" width={L.W} height={L.H} style={{ overflow: "visible" }}>
-      <defs>
-        <radialGradient id="fl-glow">
-          <stop offset="0" stopColor="#ffd56b" stopOpacity="0.9" />
-          <stop offset="0.3" stopColor="#ffb73d" stopOpacity="0.45" />
-          <stop offset="1" stopColor="#ffa01f" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="fl-bulb" cx="0.5" cy="0.45" r="0.6">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.4" stopColor="#ffeaa6" />
-          <stop offset="1" stopColor="#ffa726" />
-        </radialGradient>
-      </defs>
-      {gap && (
-        <mask id="fl-behind" maskUnits="userSpaceOnUse" x={0} y={0} width={L.W} height={L.H}>
-          <rect width={L.W} height={L.H} fill="#fff" />
-          <rect x={gap[0] - 4} width={gap[1] - gap[0] + 8} height={L.H} fill="#000" />
-        </mask>
-      )}
-      {[true, false].map((long) => (
-        <g key={String(long)} data-strand={long ? "long" : "fir"} mask={long && gap ? "url(#fl-behind)" : undefined}>
-          {wires.filter((w) => w.long === long).map((w, i) => (
-            <path key={i} d={w.d} fill="none" stroke="#2f3b33" strokeWidth={0.9 * sc} opacity="0.85" />
-          ))}
-          {bulbs.filter((b) => b.long === long).map((b, i) => (
-            <g key={i} transform={`translate(${b.x} ${b.y}) rotate(${b.a})`}>
-          <circle className="wt-glow" cy={6 * sc} r={17 * sc} fill="url(#fl-glow)" style={{ animationDelay: `${b.d}s`, animationDuration: `${b.dur}s` }} />
-          <rect x={-1.5 * sc} y={-0.5} width={3 * sc} height={3.4 * sc} rx={sc} fill="#3c4a40" />
-          <path d={`M0 ${2.6 * sc} C${3.6 * sc} ${4 * sc} ${3.2 * sc} ${9 * sc} 0 ${11 * sc} C${-3.2 * sc} ${9 * sc} ${-3.6 * sc} ${4 * sc} 0 ${2.6 * sc}Z`} fill="url(#fl-bulb)" />
-            </g>
-          ))}
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-/** A robin on the lamp's bracket. It takes off when snowballs start flying, then comes back. */
-export function Robin({ L, away }: { L: Layout; away: boolean }) {
-  const sc = L.sc;
-  return (
-    <svg className={`absolute ${away ? "wt-flee" : ""}`} style={{ left: L.lampX + 40 * sc, top: L.surfaceY - 408 * sc, overflow: "visible" }} width={34 * sc} height={30 * sc} viewBox="0 0 34 30">
-      <defs>
-        <radialGradient id="rb-body" cx="0.4" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#9a7f72" />
-          <stop offset="1" stopColor="#4a352f" />
-        </radialGradient>
-      </defs>
-      <g className="wt-peck">
-        <path d="M4 16 L-4 11 L3 21Z" fill="#4a352f" />
-        <ellipse cx="14" cy="18" rx="12" ry="9.5" fill="url(#rb-body)" />
-        <ellipse cx="19" cy="20" rx="7.6" ry="7" fill="#e8743b" />
-        <circle cx="23" cy="10" r="7" fill="url(#rb-body)" />
-        <circle cx="25" cy="8.6" r="1.7" fill="#120c0a" />
-        <circle cx="25.6" cy="8" r="0.6" fill="#fff" />
-        <path d="M29 10 L34.5 11.5 L29 13.4Z" fill="#e3a33a" />
-        <path className="wt-wing" d="M7 14 Q17 10 21 18 Q13 24 7 14Z" fill="#5d453c" />
-      </g>
-      <path d="M13 27 v4 M19 27 v4" stroke="#3a2a22" strokeWidth="1.4" />
-    </svg>
+    // in front of the page while flying, so the whole flight is seen
+    <div className={`pointer-events-none fixed inset-0 ${flying ? "z-30" : "z-0"}`} aria-hidden>
+      <div ref={bird} className="absolute" style={{ left: lamp.x, top: lamp.y, width: 34 * sc, height: 30 * sc, transform: `translate(${seat.x - lamp.x}px, ${seat.y - lamp.y}px)` }} data-testid="robin" data-phase={phase} data-facing={left ? "left" : "right"}>
+        <svg className={flying ? "wt-flying" : ""} style={{ overflow: "visible", transform: left ? "scaleX(-1)" : undefined, transition: "transform .18s" }} width={34 * sc} height={30 * sc} viewBox="0 0 34 30">
+          <defs>
+            <radialGradient id="rb-body" cx="0.4" cy="0.3" r="0.8">
+              <stop offset="0" stopColor="#9a7f72" />
+              <stop offset="1" stopColor="#4a352f" />
+            </radialGradient>
+          </defs>
+          <g className={flying ? "" : "wt-peck"}>
+            <path d="M4 16 L-4 11 L3 21Z" fill="#4a352f" />
+            <ellipse cx="14" cy="18" rx="12" ry="9.5" fill="url(#rb-body)" />
+            <ellipse cx="19" cy="20" rx="7.6" ry="7" fill="#e8743b" />
+            <circle cx="23" cy="10" r="7" fill="url(#rb-body)" />
+            <circle cx="25" cy="8.6" r="1.7" fill="#120c0a" />
+            <circle cx="25.6" cy="8" r="0.6" fill="#fff" />
+            <path d="M29 10 L34.5 11.5 L29 13.4Z" fill="#e3a33a" />
+            <path className="wt-wing" d="M7 14 Q17 10 21 18 Q13 24 7 14Z" fill="#5d453c" />
+          </g>
+          {!flying && <path d="M13 27 v4 M19 27 v4" stroke="#3a2a22" strokeWidth="1.4" />}
+        </svg>
+      </div>
+    </div>
   );
 }

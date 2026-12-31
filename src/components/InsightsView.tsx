@@ -1,122 +1,127 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
 import { computeInsights } from "../lib/insights";
-import { aestheticShares, periodStats, repetitionLabel, swatchColour, wearsInWindow, type Period } from "../lib/insightsview";
-import { money, valueSummary } from "../lib/cost";
-import { coverageFacts, wardrobeCoverage } from "../lib/gaps";
+import { aestheticShares, periodDays, periodStats, swatchColour, wearsInWindow, type Period } from "../lib/insightsview";
+import { colourShares, paletteNote, previousWears, untriedPair, windowWears, wornShare } from "../lib/insightscards";
+import { costPerWear, money, valueSummary } from "../lib/cost";
+import { coverageFacts, loadGapReport, shopSearchUrl, wardrobeCoverage } from "../lib/gaps";
 import { homeSummary } from "../lib/home";
 import { localDate, wearStats } from "../lib/wear";
 import type { Settings, WardrobeItem } from "../types";
 import { GapsView } from "./GapsView";
-import { BagIcon, BottomIcon, CoatIcon, DressIcon, GridIcon, HangerIcon, ShoeIcon, SparkleIcon, TopIcon } from "./icons";
+import { cap, Empty, InsightCard, Note, pct } from "./insights/Card";
+import { Palette, UtilisationRing, VibeDonut } from "./insights/Charts";
+import { WeatherCard } from "./insights/WeatherCard";
 import { Btn, Modal, Thumb } from "./ui";
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const PALETTE = ["#6a4a8c", "#b78fb5", "#e3b7a0", "#c9b6a1", "#d8c4e6"];
-const CAT_ICON: Record<string, (p: { className?: string }) => ReactNode> = { top: TopIcon, bottom: BottomIcon, dress: DressIcon, outerwear: CoatIcon, shoes: ShoeIcon, accessory: BagIcon };
+const PILL = "rounded-full border-[1px] border-stone-200 px-3.5 py-1.5 text-sm text-stone-700 shadow-sm";
+const ACTION = "mt-auto block w-full whitespace-nowrap rounded-lg bg-[#5c2347] px-2 py-2 text-center text-xs font-semibold text-white";
+const PODIUM = [1, 0, 2, 3]; // second, first, third, fourth
+const PERIODS: Period[] = ["month", 7, 30, 90];
 
-function Ring({ value, size = 76, stroke = 9, children }: { value: number; size?: number; stroke?: number; children?: ReactNode }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <span className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#efe5f5" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#6a4a8c" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${Math.max(0, Math.min(1, value)) * c} ${c}`} />
-      </svg>
-      <span className="absolute font-display text-lg">{children}</span>
-    </span>
-  );
+type SheetKey = "pieces" | "outfits" | "category" | "utilisation" | "colours" | "gaps" | null;
+
+export interface InsightsViewProps {
+  settings: Settings;
+  onStyleItem?: (id: string) => void;
+  onTryPair?: (top: WardrobeItem, bottom: WardrobeItem) => void;
+  onOpen?: (tab: "saved" | "wardrobe" | "settings") => void;
 }
 
-function Donut({ parts, size = 118 }: { parts: { share: number }[]; size?: number }) {
-  const stroke = 22;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  let off = 0;
-  return (
-    <svg width={size} height={size} className="-rotate-90 shrink-0" aria-hidden>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#f3ecf7" strokeWidth={stroke} />
-      {parts.map((p, i) => {
-        const len = p.share * c;
-        const el = <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={PALETTE[i % PALETTE.length]} strokeWidth={stroke} strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-off} />;
-        off += len;
-        return el;
-      })}
-    </svg>
-  );
-}
-
-function Tile({ onClick, label, children, testid }: { onClick: () => void; label: string; children: ReactNode; testid: string }) {
-  return (
-    <button type="button" onClick={onClick} aria-label={`${label}: show details`} data-testid={testid} className="card flex min-h-[7.5rem] flex-col items-center justify-center gap-1 p-3 text-center transition hover:-translate-y-0.5">
-      {children}
-      <span className="text-xs text-stone-500">{label}</span>
-    </button>
-  );
-}
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-xl">{title}</h2>
-        {hint && <span className="text-xs text-stone-400">{hint}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Prompt({ children, testid }: { children: ReactNode; testid?: string }) {
-  return (
-    <div className="card bg-gradient-to-br from-lavender/30 to-white p-4 text-sm text-stone-600" data-testid={testid}>
-      {children}
-    </div>
-  );
-}
-
-type SheetKey = "pieces" | "outfits" | "category" | "utilisation" | "repeat" | "colours" | null;
-
-export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Settings; onStyleItem?: (id: string) => void; onOpen?: (tab: "saved" | "wardrobe") => void }) {
+export function InsightsView({ settings, onStyleItem, onTryPair, onOpen }: InsightsViewProps) {
   const items = useLiveQuery(() => db.items.toArray(), []);
   const wears = useLiveQuery(() => db.wears.toArray(), []);
   const outfits = useLiveQuery(() => db.outfits.toArray(), []);
-  const [period, setPeriod] = useState<Period>(30);
+  const [period, setPeriod] = useState<Period>("month");
   const [sheet, setSheet] = useState<SheetKey>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [report, setReport] = useState(loadGapReport);
   const today = localDate();
-  const ps = useMemo(() => (items && wears && outfits ? periodStats(items, wears, outfits, today, period) : null), [items, wears, outfits, today, period]);
+  const days = periodDays(period, today);
+  const ps = useMemo(() => (items && wears && outfits ? periodStats(items, wears, outfits, today, days) : null), [items, wears, outfits, today, days]);
   const all = useMemo(() => (items && wears && outfits ? computeInsights(items, wears, outfits, today) : null), [items, wears, outfits, today]);
   const sum = useMemo(() => (items && wears && outfits ? homeSummary(items, wears, outfits, today) : null), [items, wears, outfits, today]);
   const value = useMemo(() => (items && wears ? valueSummary(items, wearStats(wears)) : null), [items, wears]);
+  const pair = useMemo(() => (items && wears && outfits ? untriedPair(items, wears, outfits) : null), [items, wears, outfits]);
   if (!items || !wears || !outfits || !ps || !all || !sum || !value) return null;
   const byId = new Map(items.map((i) => [i.id, i]));
-  const personality = aestheticShares(outfits);
   const hasWears = wears.length > 0;
   const ins = ps.ins;
-  const close = () => setSheet(null);
+  const close = () => {
+    setSheet(null);
+    setReport(loadGapReport());
+  };
   const style = (id: string) => {
     close();
     onStyleItem?.(id);
   };
 
-  const periodBar = (
-    <div className="inline-flex rounded-full bg-white/80 p-1 shadow-sm" role="group" aria-label="Time period">
-      {([7, 30, 90] as Period[]).map((d) => (
-        <button key={d} type="button" aria-pressed={period === d} onClick={() => setPeriod(d)} className={`rounded-full px-3.5 py-1.5 text-sm transition ${period === d ? "bg-brand text-white" : "text-stone-600"}`}>
-          {d}d
-        </button>
-      ))}
+  const now = new Date(`${today}T12:00:00`);
+  const monthName = now.toLocaleDateString(undefined, { month: "long" });
+  const periodLabel = (p: Period) => (p === "month" ? `This Month (${now.toLocaleDateString(undefined, { month: "short" })} ${now.getFullYear()})` : `Last ${p} days`);
+  const inPeriod = period === "month" ? "this month" : `in the last ${period} days`;
+
+  // utilisation
+  const share = ps.utilisation ?? 0;
+  const idleCount = ps.pieces - ps.wornPieces;
+  const before = previousWears(wears, today, period);
+  const delta = before.length ? Math.round(share * 100) - Math.round(wornShare(items, before) * 100) : null;
+
+  // most worn, with cost per wear over everything ever logged
+  const stats = wearStats(wears);
+  const top = ins.mostWorn.slice(0, 4);
+  const rated = items.map((i) => costPerWear(i.price, stats.get(i.id)?.count ?? 0)).filter((c): c is number => c !== null);
+  const avgCpw = rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : null;
+
+  const vibes = aestheticShares(outfits, 5);
+  const shares = colourShares(items, windowWears(wears, today, period));
+  const gap = report?.gaps[0];
+  const missing = wardrobeCoverage(items).missingCategories[0];
+  const missingName = missing === "accessory" ? "accessories" : missing === "bottom" ? "bottoms" : missing === "top" ? "tops" : missing;
+
+  function exportReport() {
+    const lines = [
+      `StyleMuse insights, ${periodLabel(period)} (made ${today})`,
+      "",
+      `Wardrobe utilisation: ${pct(share)} (${ps!.wornPieces} of ${ps!.pieces} pieces worn)`,
+      `Outfits logged: ${ps!.outfitsWorn}`,
+      "",
+      "Most worn:",
+      ...(top.length ? top.map((m, i) => `  ${i + 1}. ${m.item.name}: ${m.count}x`) : ["  nothing logged"]),
+      ...(avgCpw !== null ? [`Average cost per wear (all time): ${money(avgCpw)}`] : []),
+      "",
+      "Colours worn:",
+      ...(shares.length ? shares.map((c) => `  ${c.name}: ${pct(c.share)}`) : ["  no data"]),
+      "",
+      "Style vibes (saved or liked looks):",
+      ...(vibes ? vibes.map((v) => `  ${v.name}: ${pct(v.share)}`) : ["  not enough looks yet"]),
+      "",
+      `Not worn ${inPeriod}:`,
+      ...items!.filter((i) => !wearStats(wearsInWindow(wears!, today, days)).get(i.id)).map((i) => `  ${i.name}`),
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `stylemuse-insights-${today}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const title = (
+    <div>
+      <h2 className="hidden font-display text-3xl md:block">
+        Style Insights <span aria-hidden className="text-gold">✦</span>
+      </h2>
+      <p className="text-sm text-stone-600">Visual breakdown of your wardrobe habits, color palette, and wear statistics.</p>
     </div>
   );
 
   if (items.length === 0)
     return (
-      <div className="space-y-4" data-testid="insights-empty">
-        <p className="font-display text-sm italic text-stone-500">Discover your style, smarter.</p>
-        <Prompt>
+      <section className="space-y-4 lg:mx-auto lg:max-w-5xl" data-testid="insights-empty">
+        {title}
+        <div className="card p-4 text-sm text-stone-600">
           <p className="font-display text-lg text-stone-900">Your insights start with your clothes</p>
           <p className="mt-1">Add a few pieces to My Wardrobe and this page will show what you wear, what you don't, and what is missing.</p>
           {onOpen && (
@@ -124,8 +129,8 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
               <Btn onClick={() => onOpen("wardrobe")}>Add clothes</Btn>
             </div>
           )}
-        </Prompt>
-      </div>
+        </div>
+      </section>
     );
 
   const sheetBody = () => {
@@ -176,7 +181,6 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
         );
       }
       case "outfits":
-      case "repeat":
         return (
           <div className="space-y-3 text-sm text-stone-700" data-testid="habits">
             <h3 className="font-display text-2xl">Your habits <span className="text-sm font-normal text-stone-400">(all time)</span></h3>
@@ -231,7 +235,7 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
       case "category":
         return (
           <div data-testid="by-category" className="space-y-2">
-            <h3 className="font-display text-2xl">Where the wears go <span className="text-sm font-normal text-stone-400">(last {period} days)</span></h3>
+            <h3 className="font-display text-2xl">Where the wears go <span className="text-sm font-normal text-stone-400">({inPeriod})</span></h3>
             {ins.byCategory.length === 0 && <p className="text-sm text-stone-500">No wears in this period yet.</p>}
             <ul className="space-y-1 text-sm">
               {ins.byCategory.map((c) => (
@@ -249,7 +253,7 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
       case "colours":
         return (
           <div data-testid="colours" className="space-y-2">
-            <h3 className="font-display text-2xl">Colours you actually wear <span className="text-sm font-normal text-stone-400">(last {period} days)</span></h3>
+            <h3 className="font-display text-2xl">Colours you actually wear <span className="text-sm font-normal text-stone-400">({inPeriod})</span></h3>
             <ul className="space-y-1 text-sm">
               {ins.colours.map(([c, n]) => (
                 <li key={c} className="flex items-center gap-2">
@@ -262,17 +266,17 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
           </div>
         );
       case "utilisation": {
-        const stats = wearStats(wearsInWindow(wears, today, period));
-        const idle = items.filter((i) => !stats.get(i.id)?.count);
+        const worn = wearStats(wearsInWindow(wears, today, days));
+        const idle = items.filter((i) => !worn.get(i.id)?.count);
         return (
           <div className="space-y-3">
             <h3 className="font-display text-2xl">Wardrobe utilisation</h3>
             <p className="text-sm text-stone-700">
-              You wore {ps.wornPieces} of your {ps.pieces} pieces in the last {period} days.
+              You wore {ps.wornPieces} of your {ps.pieces} pieces {inPeriod}.
             </p>
             {idle.length > 0 ? (
               <>
-                <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Not worn in the last {period} days</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Not worn {inPeriod}</p>
                 <ul className="space-y-1.5" data-testid="idle-list">
                   {idle.slice(0, 8).map((i: WardrobeItem) => (
                     <li key={i.id} className="flex items-center gap-2">
@@ -293,151 +297,216 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
           </div>
         );
       }
+      case "gaps":
+        return <GapsView settings={settings} />;
       default:
         return null;
     }
   };
 
   return (
-    <div className="space-y-6" data-testid="insights">
-      <div className="flex items-center justify-between gap-3">
-        <p className="font-display text-sm italic text-stone-500">Discover your style, smarter.</p>
-        {periodBar}
+    <section className="space-y-4 lg:mx-auto lg:max-w-5xl" data-testid="insights">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {title}
+        <div className="flex flex-wrap gap-2">
+          <select aria-label="Time period" value={period} onChange={(e) => setPeriod(e.target.value === "month" ? "month" : (Number(e.target.value) as Period))} className={PILL} style={{ background: "#fff" }}>
+            {PERIODS.map((p) => (
+              <option key={p} value={p}>
+                {periodLabel(p)}
+              </option>
+            ))}
+          </select>
+          <button type="button" onClick={exportReport} className={PILL} style={{ background: "#fff" }} data-testid="export-report">
+            <span aria-hidden>⤓</span> Export Report
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRefresh((n) => n + 1);
+              setReport(loadGapReport());
+            }}
+            className={PILL}
+            style={{ background: "#fff" }}
+            title="Fetch the weather again. Your wardrobe numbers update by themselves."
+          >
+            <span aria-hidden>↻</span> Refresh
+          </button>
+        </div>
       </div>
 
-      <Section title="Your wardrobe at a glance">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Tile testid="glance-pieces" label="Pieces" onClick={() => setSheet("pieces")}>
-            <HangerIcon className="h-6 w-6 text-brand" />
-            <span className="font-display text-3xl leading-none">{items.length}</span>
-          </Tile>
-          {hasWears ? (
-            <>
-              <Tile testid="glance-outfits" label="Outfits worn" onClick={() => setSheet("outfits")}>
-                <SparkleIcon className="h-6 w-6 text-brand" />
-                <span className="font-display text-3xl leading-none">{ps.outfitsWorn}</span>
-              </Tile>
-              <Tile testid="glance-category" label="Most-worn" onClick={() => setSheet("category")}>
-                <GridIcon className="h-6 w-6 text-brand" />
-                <span className="font-display text-2xl leading-none">{ps.topCategory ? cap(ps.topCategory.category) : "–"}</span>
-              </Tile>
-              <Tile testid="glance-utilisation" label="Wardrobe utilisation" onClick={() => setSheet("utilisation")}>
-                <Ring value={ps.utilisation ?? 0}>{pct(ps.utilisation ?? 0)}</Ring>
-              </Tile>
-            </>
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <InsightCard
+          testid="card-utilisation"
+          title="Wardrobe Utilization"
+          sub={`${pct(share)} of your closet worn ${inPeriod} • ${ps.wornPieces} / ${ps.pieces} items`}
+          footer={
+            <Note icon="💡" onClick={() => setSheet("utilisation")}>
+              {idleCount === 0 ? "Every piece was worn. See details" : `${idleCount} item${idleCount === 1 ? "" : "s"} not worn ${inPeriod} • Tap to style`}
+            </Note>
+          }
+        >
+          <button type="button" onClick={() => setSheet("utilisation")} aria-label="Wardrobe utilisation: show details" data-testid="glance-utilisation" className="flex items-center justify-center gap-4 text-left">
+            <UtilisationRing value={share} />
+            <span className="min-w-0 max-w-[9rem] grow">
+              {delta !== null && (
+                <span className="mb-3 inline-block rounded-lg border-[1px] border-stone-200 px-2 py-1 text-[11px] text-stone-500" data-testid="delta" style={{ background: "#fff" }}>
+                  <span className={`block text-sm font-semibold ${delta >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                    {delta > 0 ? "+" : ""}
+                    {delta}%
+                  </span>
+                  vs {period === "month" ? "last month" : `previous ${period} days`}
+                </span>
+              )}
+              <span className="block h-2 overflow-hidden rounded-full bg-stone-200">
+                <span className="block h-2 rounded-full bg-gradient-to-r from-[#5c2347] to-[#d3a27c]" style={{ width: pct(share) }} />
+              </span>
+              <span className="mt-1 block text-[11px] text-stone-500">{idleCount} unworn item{idleCount === 1 ? "" : "s"} remaining</span>
+            </span>
+          </button>
+        </InsightCard>
+
+        <InsightCard
+          testid="card-mostworn"
+          title="Most Worn Pieces"
+          sub={`Your highest rotation garments ${period === "month" ? `in ${monthName}` : inPeriod}`}
+          footer={
+            <Note icon="💰" onClick={() => setSheet("pieces")}>
+              {avgCpw !== null ? `Average cost per wear: ${money(avgCpw)}` : "Add prices to your pieces to see cost per wear"}
+            </Note>
+          }
+        >
+          {top.length ? (
+            <div className="flex items-start justify-center gap-2" data-testid="most-worn-row">
+              {PODIUM.filter((r) => top[r]).map((r) => {
+                const { item, count } = top[r];
+                const cpw = costPerWear(item.price, stats.get(item.id)?.count ?? 0);
+                return (
+                  <button key={item.id} type="button" onClick={() => onStyleItem?.(item.id)} aria-label={`${item.name}, worn ${count} times. Style it`} className={`min-w-0 max-w-[6rem] flex-1 text-center ${r === 0 ? "" : "mt-4"}`}>
+                    <span className="relative block rounded-xl bg-gradient-to-b from-white to-stone-100 p-1">
+                      <Thumb blob={item.thumb} alt={item.name} className="aspect-[4/5] w-full" />
+                      <span className="absolute left-1 top-0.5 text-[11px] text-stone-500">#{r + 1}</span>
+                      {r === 0 && (
+                        <span aria-hidden className="absolute -right-2 -top-3 text-xl">
+                          🏅
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1 line-clamp-2 text-[11px] font-semibold leading-tight">{item.name}</span>
+                    <span className="block text-[10px] text-stone-500">worn {count}×</span>
+                    {cpw !== null && <span className="block text-[10px] text-stone-500">{money(cpw)} per wear</span>}
+                  </button>
+                );
+              })}
+            </div>
           ) : (
-            <div className="col-span-1 sm:col-span-3">
-              <Prompt testid="habits">
-                <p className="font-display text-lg text-stone-900">Nothing to analyse yet</p>
-                <p className="mt-1">Tap "I wore this" on a look, or "Wore it today" on a piece, and your numbers will show up here.</p>
-              </Prompt>
+            <Empty>{hasWears ? `Nothing worn ${inPeriod}. Try a longer period.` : 'Tap "I wore this" on a look and your favourites appear here.'}</Empty>
+          )}
+        </InsightCard>
+
+        <InsightCard
+          testid="card-vibes"
+          title="Your Style Vibes"
+          sub="Aesthetics across the looks you saved or liked"
+          footer={
+            vibes ? (
+              <Note icon="✨" onClick={onOpen ? () => onOpen("saved") : undefined}>
+                Dominant vibe: <strong>{cap(vibes[0].name)}</strong>
+              </Note>
+            ) : undefined
+          }
+        >
+          {vibes ? (
+            <div data-testid="personality">
+              <VibeDonut parts={vibes} />
+            </div>
+          ) : (
+            <div data-testid="personality-empty">
+              <Empty>Save or like a few looks (three or more) and your style vibes show up here.</Empty>
             </div>
           )}
-        </div>
-      </Section>
+        </InsightCard>
 
-      <Section title="Your style personality" hint="Based on looks you saved or liked">
-        {personality ? (
-          <div className="grid gap-3 sm:grid-cols-2" data-testid="personality">
-            <div className="card flex items-center gap-4 p-4">
-              <span className="relative inline-flex">
-                <Donut parts={personality} />
-                <span className="absolute inset-0 flex flex-col items-center justify-center text-center leading-tight">
-                  <span className="max-w-[4.5rem] truncate font-display text-sm">{cap(personality[0].name)}</span>
-                  <span className="text-sm text-stone-500">{pct(personality[0].share)}</span>
+        <InsightCard
+          testid="card-colours"
+          title="Color Palette Analysis"
+          sub={`Most worn hues ${inPeriod}`}
+          footer={
+            shares.length ? (
+              <Note icon="💡" onClick={() => setSheet("colours")}>
+                {paletteNote(shares)}
+              </Note>
+            ) : undefined
+          }
+        >
+          {shares.length ? <Palette shares={shares} /> : <Empty>No colours to show yet. Log what you wear and they appear here.</Empty>}
+        </InsightCard>
+
+        <WeatherCard settings={settings} items={items} wears={wears} refresh={refresh} onOpenSettings={onOpen ? () => onOpen("settings") : undefined} />
+
+        <InsightCard testid="card-gaps" title="Closet Gaps & Recommendations" sub="Additions and combinations to try">
+          <div className="grid h-full grid-cols-2 gap-2">
+            <div className="flex min-w-0 flex-col rounded-xl border-[1px] border-stone-200 p-2 text-center" data-testid="gap-missing">
+              <p className="text-left text-xs font-semibold">Missing piece</p>
+              <div className="flex grow flex-col items-center justify-center gap-1 py-2">
+                <span aria-hidden className="text-4xl">
+                  {gap || missing ? "🧥" : "🔍"}
                 </span>
-              </span>
-              <ul className="min-w-0 grow space-y-1 text-sm">
-                {personality.map((p, i) => (
-                  <li key={p.name} className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
-                    <span className="truncate">{cap(p.name)}</span>
-                    <span className="ml-auto text-xs text-stone-500">{pct(p.share)}</span>
-                  </li>
-                ))}
-              </ul>
+                <span className="line-clamp-2 text-[11px]">{gap ? gap.name : missing ? `You have no ${missingName} yet` : report ? "No real gaps found" : "See what would widen your options"}</span>
+                {gap && gap.pairsWith.length > 0 && <span className="text-[10px] text-stone-500">Works with {gap.pairsWith.length} of your pieces</span>}
+              </div>
+              {(gap || missing) && (
+                <a className={ACTION} href={shopSearchUrl(gap ? gap.query : missingName!)} target="_blank" rel="noreferrer">
+                  + Find item
+                </a>
+              )}
+              <button type="button" onClick={() => setSheet("gaps")} className={gap || missing ? "mt-1 text-[11px] text-brand-dark underline" : ACTION}>
+                {report ? "Full analysis" : "Find my gaps"}
+              </button>
             </div>
-            <div className="card flex flex-col justify-between gap-3 bg-gradient-to-br from-lavender/50 to-white p-4">
-              <p className="font-display text-lg leading-snug">
-                {cap(personality[0].name)} makes up {pct(personality[0].share)} of the looks you saved or liked.
-              </p>
-              {onOpen && (
-                <div>
-                  <Btn onClick={() => onOpen("saved")}>Explore looks →</Btn>
+            <div className="flex min-w-0 flex-col rounded-xl border-[1px] border-stone-200 p-2 text-center" data-testid="gap-pair">
+              <p className="text-left text-xs font-semibold">Untried combo</p>
+              {pair ? (
+                <>
+                  <div className="flex grow flex-col items-center justify-center gap-1 py-2">
+                    <div className="flex w-full items-center justify-center gap-1">
+                      <Thumb blob={pair.top.thumb} alt={pair.top.name} className="aspect-square w-[42%]" />
+                      <span aria-hidden>+</span>
+                      <Thumb blob={pair.bottom.thumb} alt={pair.bottom.name} className="aspect-square w-[42%]" />
+                    </div>
+                    <span className="line-clamp-2 text-[10px]">
+                      {pair.top.name} + {pair.bottom.name}
+                    </span>
+                    <span className="text-[10px] text-stone-500">Never paired yet{pair.coloursMatch ? " • colours go together" : ""}</span>
+                  </div>
+                  {onTryPair && (
+                    <button type="button" className={ACTION} onClick={() => onTryPair(pair.top, pair.bottom)}>
+                      + Try outfit
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="flex grow items-center">
+                  <Empty>Every top and bottom you own has been paired.</Empty>
                 </div>
               )}
             </div>
           </div>
-        ) : (
-          <Prompt testid="personality-empty">Save or like a few looks (three or more) and your style personality shows up here.</Prompt>
-        )}
-      </Section>
+        </InsightCard>
+      </div>
 
-      <Section title="Your most-worn pieces" hint={`Last ${period} days`}>
-        {ins.mostWorn.length > 0 ? (
-          <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1" data-testid="most-worn-row">
-            {ins.mostWorn.map((m) => (
-              <button key={m.item.id} type="button" onClick={() => onStyleItem?.(m.item.id)} aria-label={`${m.item.name}, worn ${m.count} times. Style it`} className="relative w-28 shrink-0 text-left">
-                <Thumb blob={m.item.thumb} alt={m.item.name} className="aspect-square w-full rounded-2xl" />
-                <span className="absolute right-1.5 top-1.5 rounded-full bg-white/90 px-2 py-0.5 text-xs shadow-sm">{m.count}×</span>
-                <span className="mt-1 block truncate text-xs">{m.item.name}</span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <Prompt testid="mostworn-empty">{hasWears ? `Nothing worn in the last ${period} days. Try a longer period.` : "Your favourites will appear here once you log what you wear."}</Prompt>
-        )}
-      </Section>
-
-      <Section title="Your outfit habits" hint={`Last ${period} days`}>
-        <div className="grid grid-cols-3 gap-2.5">
-          <button type="button" onClick={() => setSheet("repeat")} aria-label="Outfit repetition: show details" data-testid="habit-repeat" className="card flex flex-col items-center gap-1.5 p-3 text-center">
-            <span className="text-xs text-stone-500">Outfit repetition</span>
-            {ins.repeatRate !== null ? (
-              <>
-                <Ring value={ins.repeatRate} size={64} stroke={8}>
-                  <span className="text-base">{pct(ins.repeatRate)}</span>
-                </Ring>
-                <span className="text-[11px] leading-tight text-stone-500">{repetitionLabel(ins.repeatRate)}</span>
-              </>
-            ) : (
-              <span className="py-4 text-[11px] leading-tight text-stone-400">Log two or more looks</span>
-            )}
+      <div className="flex flex-wrap justify-center gap-2" aria-label="More details">
+        {(
+          [
+            ["glance-pieces", `${items.length} pieces`, "pieces"],
+            ["glance-outfits", "Outfit habits", "outfits"],
+            ["glance-category", ps.topCategory ? `Most-worn: ${cap(ps.topCategory.category)}` : "Categories", "category"],
+          ] as const
+        ).map(([id, label, key]) => (
+          <button key={id} type="button" data-testid={id} onClick={() => setSheet(key)} className={PILL} style={{ background: "#fff" }}>
+            {label} →
           </button>
-          <button type="button" onClick={() => setSheet("colours")} aria-label="Favourite colours: show details" data-testid="habit-colours" className="card flex flex-col items-center gap-2 p-3 text-center">
-            <span className="text-xs text-stone-500">Favourite colours</span>
-            {ins.colours.length > 0 ? (
-              <span className="flex flex-wrap justify-center gap-1.5">
-                {ins.colours.slice(0, 5).map(([c]) => (
-                  <span key={c} title={c} className="h-6 w-6 rounded-full border border-stone-200" style={{ background: swatchColour(c) }} />
-                ))}
-              </span>
-            ) : (
-              <span className="py-4 text-[11px] text-stone-400">No data yet</span>
-            )}
-          </button>
-          <button type="button" onClick={() => setSheet("category")} aria-label="Top categories: show details" data-testid="habit-categories" className="card flex flex-col items-center gap-2 p-3 text-center">
-            <span className="text-xs text-stone-500">Top categories</span>
-            {ins.byCategory.length > 0 ? (
-              <span className="grid grid-cols-2 gap-x-3 gap-y-1">
-                {ins.byCategory.slice(0, 4).map((c) => {
-                  const Icon = CAT_ICON[c.category] ?? GridIcon;
-                  return (
-                    <span key={c.category} className="flex flex-col items-center text-[11px] text-stone-500" title={c.category}>
-                      <Icon className="h-5 w-5 text-brand" />
-                      {pct(c.share)}
-                    </span>
-                  );
-                })}
-              </span>
-            ) : (
-              <span className="py-4 text-[11px] text-stone-400">No data yet</span>
-            )}
-          </button>
-        </div>
-      </Section>
-
-      <GapsView settings={settings} />
+        ))}
+      </div>
 
       {sheet && (
         <Modal onClose={close}>
@@ -451,6 +520,6 @@ export function InsightsView({ settings, onStyleItem, onOpen }: { settings: Sett
           </div>
         </Modal>
       )}
-    </div>
+    </section>
   );
 }

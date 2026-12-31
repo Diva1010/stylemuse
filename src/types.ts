@@ -150,6 +150,14 @@ export const LENSES: { id: Lens; label: string; hint: string }[] = [
   { id: "all", label: "Show everything", hint: "Women's and men's trends together" },
 ];
 
+/** Chosen in the avatar editor (ids in lib/avataroptions). Saved for when there are pictures to show them. */
+export interface AvatarStyle {
+  hair: string;
+  hairColour: string;
+  eyes: string;
+  mood: string;
+}
+
 export interface StyleProfile {
   /** Which fashion the Home trends come from. Not used for anything else. */
   lens?: Lens;
@@ -192,6 +200,8 @@ export interface Settings {
   cityPlace?: Place; // coordinates of the picked suggestion (valid only while it matches `city`)
   weatherEnabled?: boolean; // use the location for weather suggestions (default on)
   profile: StyleProfile; // structured style preferences
+  avatarStyle?: AvatarStyle;
+  avatarSkin?: string; // the avatar's skin tone (lib/skin); unset keeps its pictures as drawn
   preferences: string; // free text: anything else
   rotationMode: "off" | "soft" | "hard"; // wardrobe rotation in the stylist (off unless the person turns it on)
   rotationDefaultOff?: boolean; // set once the one-time move to "off by default" has been applied

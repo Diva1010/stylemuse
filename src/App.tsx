@@ -9,16 +9,16 @@ import { categoryFor } from "./lib/occasions";
 import { HomeView, type Prefill } from "./components/HomeView";
 import { PlanView } from "./components/PlanView";
 import { InsightsView } from "./components/InsightsView";
+import { styleRequest } from "./lib/deck";
 import { SavedView } from "./components/SavedView";
 import { SettingsView } from "./components/SettingsView";
-import { StyleProfileView } from "./components/StyleProfileView";
 import { StylistView } from "./components/StylistView";
 import { StudioView } from "./components/StudioView";
 import { RotationView } from "./components/RotationView";
 import { TrendDetail } from "./components/TrendDetail";
 import { WardrobeView } from "./components/WardrobeView";
 import { ThemeLayer } from "./themes/ThemeLayer";
-import { BackIcon, CalendarIcon, HangerIcon, HomeIcon, SparkleIcon, UserIcon } from "./components/icons";
+import { BackIcon, CalendarIcon, HangerIcon, HomeIcon, SparkleIcon, GearIcon } from "./components/icons";
 
 type Tab = "style" | "category" | "home" | "wardrobe" | "stylist" | "saved" | "studio" | "rotation" | "plan" | "gaps" | "settings" | "trend";
 const TABS: { id: Tab; label: string }[] = [
@@ -36,9 +36,9 @@ const BOTTOM: { id: Tab; short: string; full: string; icon: (p: { className?: st
   { id: "wardrobe", short: "Wardrobe", full: "My Wardrobe", icon: HangerIcon },
   { id: "stylist", short: "Stylist", full: "AI Stylist", icon: SparkleIcon },
   { id: "plan", short: "Plan", full: "Plan", icon: CalendarIcon },
-  { id: "settings", short: "Profile", full: "Settings", icon: UserIcon },
+  { id: "settings", short: "Settings", full: "Settings", icon: GearIcon },
 ];
-const SUB: Partial<Record<Tab, string>> = { gaps: "Insights", studio: "Mix & Match", rotation: "Rotation builder", style: "My Style Profile", saved: "Saved Looks", trend: "Trending" };
+const SUB: Partial<Record<Tab, string>> = { gaps: "Insights", studio: "Mix & Match", rotation: "Rotation builder", saved: "Saved Looks", trend: "Trending" };
 
 export default function App() {
   const [tab, setTabState] = useState<Tab>("home");
@@ -62,8 +62,7 @@ export default function App() {
   const [trendId, setTrendId] = useState<string | null>(null);
   const [startLook, setStartLook] = useState<string | null>(null); // a look opened straight from a Home card
   const [prefill, setPrefill] = useState<Prefill | null>(null);
-  const [photosOpen, setPhotosOpen] = useState(false);
-  const [savedFrom, setSavedFrom] = useState<Tab>("stylist"); // where the back arrow on Saved Looks returns to
+    const [savedFrom, setSavedFrom] = useState<Tab>("stylist"); // where the back arrow on Saved Looks returns to
 
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => setBgHostOverride(settings.bgHost), [settings.bgHost]);
@@ -93,7 +92,7 @@ export default function App() {
             <button
               key={t.id}
               onClick={() => goTab(t.id)}
-              className={`rounded-full px-4 py-1.5 text-sm transition ${tab === t.id ? "bg-brand text-white shadow-sm" : "text-stone-600 hover:bg-white/70"}`}
+              className={`rounded-full px-4 py-1.5 text-sm transition ${tab === t.id || (tab === "style" && t.id === "settings") ? "bg-brand text-white shadow-sm" : "text-stone-600 hover:bg-white/70"}`}
             >
               {t.label}
             </button>
@@ -155,8 +154,6 @@ export default function App() {
         <WardrobeView
           settings={settings}
           onSettings={setSettings}
-          photosOpen={photosOpen}
-          onPhotosClosed={() => setPhotosOpen(false)}
           onStyle={(id) => {
             setPinnedId(id);
             setTab("stylist");
@@ -189,7 +186,6 @@ export default function App() {
         />
       )}
       {tab === "trend" && trendId && <TrendDetail trendId={trendId} settings={settings} onStyle={(p) => { setPinnedId(null); setPrefill(p); setTab("stylist"); }} />}
-      {tab === "style" && <StyleProfileView settings={settings} onChange={setSettings} />}
       {tab === "gaps" && (
         <InsightsView
           settings={settings}
@@ -198,20 +194,18 @@ export default function App() {
             setTab("studio");
           }}
           onOpen={(x) => setTab(x)}
+          onTryPair={(top, bottom) => {
+            setPinnedId(top.id);
+            setPrefill({ request: styleRequest([top, bottom], top), occasion: "", presets: [] });
+            setTab("stylist");
+          }}
         />
       )}
-      {tab === "settings" && <SettingsView
-          settings={settings}
-          onChange={setSettings}
-          onOpen={(x) => {
-            if (x === "photos") setPhotosOpen(true);
-            setTab(x === "photos" ? "wardrobe" : x);
-          }}
-        />}
+      {(tab === "settings" || tab === "style") && <SettingsView key={tab} settings={settings} onChange={setSettings} />}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/70 bg-white/90 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-8px_24px_-14px_rgba(106,74,140,0.35)] backdrop-blur md:hidden" aria-label="Main (phone)">
         <ul className="mx-auto flex max-w-md items-stretch justify-between">
           {BOTTOM.map((b) => {
-            const on = tab === b.id || ((tab === "saved" || tab === "studio" || tab === "rotation") && b.id === "stylist") || (tab !== "settings" && tab !== "saved" && tab !== "studio" && tab !== "rotation" && b.id === "home" && !!sub);
+            const on = tab === b.id || (tab === "style" && b.id === "settings") || ((tab === "saved" || tab === "studio" || tab === "rotation") && b.id === "stylist") || (tab !== "settings" && tab !== "saved" && tab !== "studio" && tab !== "rotation" && b.id === "home" && !!sub);
             const Icon = b.icon;
             return (
               <li key={b.id} className="flex-1">

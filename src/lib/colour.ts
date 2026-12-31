@@ -1,6 +1,6 @@
 // Deterministic colour extraction: no LLM involved. Works on raw RGBA pixel data.
 
-const PALETTE: Record<string, [number, number, number]> = {
+export const PALETTE: Record<string, [number, number, number]> = {
   black: [20, 20, 20],
   white: [245, 245, 245],
   grey: [128, 128, 128],

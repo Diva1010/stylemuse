@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
 import { homeSummary } from "../lib/home";
 import { normaliseProfile } from "../lib/profile";
+import { characterFor } from "../themes/winter/art";
 import { weatherTarget } from "../lib/places";
 import { fetchDay, type DayForecast } from "../lib/weather";
 import { StyleDeck, useFitsWindow } from "./deck/StyleDeck";
@@ -17,6 +18,7 @@ import { BookmarkIcon, CalendarIcon, ChartIcon, ChevronRight, HeartIcon, Sparkle
 import { VibeScene } from "./VibeScenes";
 import { vibeList, vibePrefill } from "../lib/vibes";
 import { themeOf } from "../themes";
+import { AvatarStage } from "./avatar/AvatarStage";
 import { lookFor, startWearDrag, type Look } from "../themes/wear";
 
 export interface Prefill {
@@ -109,35 +111,34 @@ function Tile({ id, label, art, tint, onClick, className, big, small, selected }
   );
 }
 
-function Hero({ onOpen, empty, greeting, weather, city, onLocation }: { onOpen: (tab: "wardrobe" | "stylist") => void; empty: boolean; greeting: string; weather: string; city: string; onLocation: () => void }) {
+function Hero({ onOpen, empty, greeting, weather, city, onLocation, avatar }: { onOpen: (tab: "wardrobe" | "stylist") => void; empty: boolean; greeting: string; weather: string; city: string; onLocation: () => void; avatar: React.ReactNode }) {
   return (
     <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#fff3f6] via-[#fbe3ec] to-[#f3dcf0] px-6 pb-6 pt-7 shadow-[0_18px_40px_-24px_rgba(106,74,140,0.55)] ring-1 ring-white/70" data-testid="hero">
       <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/50 blur-2xl" />
       <div className="pointer-events-none absolute -bottom-12 -left-8 h-40 w-40 rounded-full bg-lavender/30 blur-2xl" />
-      {/* Optional picture: drop a file at public/art/hero.webp and it appears here. */}
-      <img src="art/hero.webp" alt="" className="pointer-events-none absolute inset-y-0 right-0 h-full w-1/2 object-cover object-top opacity-95 [mask-image:linear-gradient(to_left,black_60%,transparent)]" onError={(e) => (e.currentTarget.style.display = "none")} />
-      <div className="relative max-w-[78%] sm:max-w-[60%]">
-        <div className="flex items-center gap-1.5">
-          <SparkleIcon className="h-4 w-4 text-gold" />
-          <p className="font-display text-xl text-stone-900">StyleMuse</p>
+      <div className="relative grid gap-4 sm:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className="flex min-w-0 flex-col items-start">
+          <div className="flex items-center gap-1.5">
+            <SparkleIcon className="h-4 w-4 text-gold" />
+            <p className="font-display text-xl text-stone-900">StyleMuse</p>
+          </div>
+          <button type="button" aria-label="Change location" onClick={onLocation} data-testid="location-pill" className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 text-xs text-stone-700 shadow-sm">
+            <span aria-hidden>📍</span>
+            <span className="truncate">{city ? city.split(",").slice(0, 2).join(",") : "Set your location"}</span>
+            <span aria-hidden className="text-stone-400">⌄</span>
+          </button>
+          <p className="mt-5 font-script text-2xl text-brand">{greeting}</p>
+          <h2 className="mt-1 font-display text-[2.2rem] leading-[1.05] text-stone-900">What are we dressing for?</h2>
+          {weather && (
+            <p className="mt-2 text-sm text-stone-600" data-testid="home-weather">
+              Today · {weather}
+            </p>
+          )}
+          <button aria-label="Create my look" onClick={() => onOpen(empty ? "wardrobe" : "stylist")} className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-brand py-3.5 text-base font-medium text-white shadow-lg shadow-brand/30 transition hover:bg-brand-dark sm:mt-auto sm:w-64">
+            {empty ? "Add your first pieces" : "Create my look"} <SparkleIcon className="h-4 w-4" />
+          </button>
         </div>
-        <button type="button" aria-label="Change location" onClick={onLocation} data-testid="location-pill" className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 text-xs text-stone-700 shadow-sm">
-          <span aria-hidden>📍</span>
-          <span className="truncate">{city ? city.split(",").slice(0, 2).join(",") : "Set your location"}</span>
-          <span aria-hidden className="text-stone-400">⌄</span>
-        </button>
-        <p className="mt-5 font-script text-2xl text-brand">{greeting}</p>
-        <h2 className="mt-1 font-display text-[2.2rem] leading-[1.05] text-stone-900">What are we dressing for?</h2>
-        {weather && (
-          <p className="mt-2 text-sm text-stone-600" data-testid="home-weather">
-            Today · {weather}
-          </p>
-        )}
-      </div>
-      <div className="relative mt-5">
-        <button aria-label="Create my look" onClick={() => onOpen(empty ? "wardrobe" : "stylist")} className="flex w-full items-center justify-center gap-2 rounded-full bg-brand py-3.5 text-base font-medium text-white shadow-lg shadow-brand/30 transition hover:bg-brand-dark sm:w-72">
-          {empty ? "Add your first pieces" : "Create my look"} <SparkleIcon className="h-4 w-4" />
-        </button>
+        {avatar}
       </div>
     </div>
   );
@@ -256,6 +257,7 @@ export function HomeView({
   const profile = normaliseProfile(settings.profile);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const avatar = <AvatarStage settings={settings} onChange={onSettings} forecast={forecast} />;
   const savedCount = (outfits ?? []).filter((o) => o.saved).length;
   const planned = (plans ?? []).filter((p) => daysBetween(today, p.date) >= 0 && daysBetween(today, p.date) < 7).length;
   const nextTrip = (trips ?? [])
@@ -270,7 +272,7 @@ export function HomeView({
   if (items.length === 0)
     return (
       <div className="space-y-4">
-        <Hero onOpen={() => onOpen("wardrobe")} empty greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} />
+        <Hero onOpen={() => onOpen("wardrobe")} empty greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} avatar={avatar} />
         <div className="card p-6 text-center text-stone-600">
           <p className="font-display text-xl text-stone-800">Welcome to StyleMuse</p>
           <p className="mt-1 text-sm">Add photos of your clothes in My Wardrobe, then come back here for quick looks and ideas.</p>
@@ -284,16 +286,16 @@ export function HomeView({
     <section className="home-columns flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start xl:grid-cols-[minmax(0,1fr)_440px]">
       <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
       <div className="order-1 lg:order-none">
-        <Hero onOpen={onOpen} empty={false} greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} />
+        <Hero onOpen={onOpen} empty={false} greeting={greeting} weather={weather} city={city} onLocation={() => setLocating(true)} avatar={avatar} />
       </div>
       <div className="card order-3 p-4 lg:order-none" data-testid="quick-styles">
         <div className="mb-3">
           <h3 className="font-display text-2xl">Select your vibe</h3>
-          {themeOf(settings) === "winter" && <p className="text-xs text-stone-500">Drag a card onto the person under the lamp to dress them.</p>}
+          <p className="text-xs text-stone-500">Drag a card onto your avatar{themeOf(settings) === "winter" ? " or the person under the lamp" : ""} to dress them.</p>
         </div>
         <div className="grid grid-cols-2 gap-3 pb-2 md:grid-cols-4" data-testid="vibe-row">
           {vibeList(settings).map((v) => (
-            <VibeTile key={v.id} id={v.id} label={v.label} selected={picked.includes(v.id)} look={themeOf(settings) === "winter" ? lookFor(v.id, normaliseProfile(settings.profile).lens ?? "all") : null} onClick={() => setPicked((p) => (p.includes(v.id) ? p.filter((x) => x !== v.id) : [...p, v.id]))} />
+            <VibeTile key={v.id} id={v.id} label={v.label} selected={picked.includes(v.id)} look={lookFor(v.id, characterFor(profile.lens ?? "all") === "man" ? "men" : "women")} onClick={() => setPicked((p) => (p.includes(v.id) ? p.filter((x) => x !== v.id) : [...p, v.id]))} />
           ))}
         </div>
         {picked.length > 0 && (

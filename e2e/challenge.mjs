@@ -214,6 +214,8 @@ try {
 
     // Delete all data
     await page.evaluate(() => [...document.querySelectorAll('nav[aria-label="Main"] button')].find((b) => b.textContent === "Settings").click());
+    await page.waitForSelector('nav [data-section="data"]');
+    await page.click('nav [data-section="data"]');
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Delete all data"));
     assert.ok((await inDb(page, "challenges")).length > 0);
     await button(page, "Delete all data");

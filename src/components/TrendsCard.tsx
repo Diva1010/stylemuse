@@ -51,7 +51,7 @@ export function TrendsCard({ settings, weather, onOpenTrend, onProfile }: { sett
   }
 
   return (
-    <div data-testid="trends">
+    <div className="card p-4" data-testid="trends">
       <div className="mb-2">
         <h3 className="font-display text-2xl">Trending now</h3>
         <p className="text-xs text-stone-500" data-testid="trends-asof">
@@ -85,7 +85,7 @@ export function TrendsCard({ settings, weather, onOpenTrend, onProfile }: { sett
           This list is a few months old and may be out of date.
         </p>
       )}
-      <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:px-0" data-testid="trend-carousel">
+      <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-5" data-testid="trend-carousel">
         {rows.map((t, i) => (
           <article key={t.id} className="relative h-56 w-36 shrink-0 snap-start overflow-hidden rounded-3xl shadow-sm ring-1 ring-white/70" data-testid="curated-trend">
             <button type="button" aria-label={`About ${t.name}`} onClick={() => onOpenTrend(t.id)} className="absolute inset-0 block h-full w-full text-left">

@@ -13,7 +13,11 @@ export function LocationInput({
   onChange,
   placeholder,
   fetchImpl,
+  className = inputCls,
+  style,
 }: {
+  className?: string;
+  style?: React.CSSProperties;
   id?: string;
   value: string;
   place: Place | null | undefined;
@@ -74,7 +78,8 @@ export function LocationInput({
     <div className="relative">
       <input
         id={id}
-        className={inputCls}
+        className={className}
+        style={style}
         role="combobox"
         aria-expanded={open && options.length > 0}
         aria-controls={listId}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Look } from "../wear";
 
 /** Each look as a little bundle, shown in flight while it is dragged from a vibe card to the person. */
@@ -34,7 +35,37 @@ const Sneaker = () => (
   </>
 );
 
+/** The item pictures each look is shown with: [name, left %, top %, width %]. */
+const PICTURES: Record<Look, [string, number, number, number][]> = {
+  work: [["coat", -8, 0, 82], ["briefcase", 46, 48, 62]],
+  casual: [["tshirt", -10, -2, 66], ["jeans", 40, 4, 72], ["sneaker", 12, 66, 52]],
+  suit: [["suit", -5, 0, 110]],
+  dress: [["dress", -5, 0, 110]],
+  luxury: [["bag", -6, 36, 72], ["watch", 50, 26, 62], ["glasses", 14, -4, 60]],
+};
+
+/** The pictures from the vibe tiles; the drawing below stands in if one will not load. */
 export function GarmentIcon({ look }: { look: Look }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <Drawn look={look} />;
+  return (
+    <div className="relative h-full w-full drop-shadow-xl" aria-hidden>
+      {PICTURES[look].map(([name, left, top, width]) => (
+        <img
+          key={name}
+          src={`${import.meta.env.BASE_URL}art/items/item-${name}.webp`}
+          alt=""
+          draggable={false}
+          onError={() => setBroken(true)}
+          className="absolute max-w-none"
+          style={{ left: `${left}%`, top: `${top}%`, width: `${width}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Drawn({ look }: { look: Look }) {
   return (
     <svg viewBox="0 0 100 120" className="h-full w-full overflow-visible drop-shadow-xl" aria-hidden>
       {look === "work" && (

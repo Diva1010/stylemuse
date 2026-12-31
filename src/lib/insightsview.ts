@@ -2,10 +2,13 @@ import type { Outfit, WardrobeItem, WearLog } from "../types";
 import { computeInsights, type Insights } from "./insights";
 import { daysBetween, wearStats } from "./wear";
 
-export type Period = 7 | 30 | 90;
+export type Period = 7 | 30 | 90 | "month";
+
+/** How many days back from today (inclusive) a period covers. "month" = the calendar month so far. */
+export const periodDays = (p: Period, today: string): number => (p === "month" ? Number(today.slice(8, 10)) : p);
 
 export interface PeriodStats {
-  days: Period;
+  days: number;
   pieces: number;
   outfitsWorn: number; // wear logs in the window
   wornPieces: number; // distinct pieces worn in the window
@@ -21,7 +24,7 @@ export function wearsInWindow(wears: WearLog[], today: string, days: number): We
   });
 }
 
-export function periodStats(items: WardrobeItem[], wears: WearLog[], outfits: Outfit[], today: string, days: Period): PeriodStats {
+export function periodStats(items: WardrobeItem[], wears: WearLog[], outfits: Outfit[], today: string, days: number): PeriodStats {
   const inWin = wearsInWindow(wears, today, days);
   const ins = computeInsights(items, inWin, outfits, today);
   const stats = wearStats(inWin);
@@ -62,7 +65,7 @@ export function repetitionLabel(rate: number): string {
   return "Mostly the same looks";
 }
 
-const SWATCH: Record<string, string> = {
+export const SWATCH: Record<string, string> = {
   cream: "#f3ead3", beige: "#d9c4a3", camel: "#c19a6b", tan: "#d2b48c", ivory: "#f6f1e0", khaki: "#b5a67b", charcoal: "#36454f",
   burgundy: "#6d1f2f", olive: "#6b6b2f", mustard: "#d1a32d", blush: "#f0c9c9", rust: "#b5532a", taupe: "#8b7d6b", denim: "#4a6a95",
   "light blue": "#a9c7e6", "dark blue": "#1f3350", "light grey": "#cfcfcf", "dark grey": "#555", sage: "#9caf88", lavender: "#c9b6e4",
